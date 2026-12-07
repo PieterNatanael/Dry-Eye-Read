@@ -1,0 +1,376 @@
+//
+//  ReaderModel.swift
+//  Just Tell Me
+//
+//  The text and the reading settings, saved between launches, plus the actions
+//  the three tabs share (Speaker, Listen and Read all show the same text).
+//
+
+import UIKit
+import AVFoundation
+import Combine
+import os
+
+let inputLog = Logger(subsystem: "PieterNatanael.Dry-Eye-Read", category: "input")
+
+@MainActor
+final class ReaderModel: ObservableObject {
+    struct Paragraph: Identifiable {
+        let id: Int
+        let range: NSRange   // UTF-16 range in the full text
+        let text: String
+    }
+
+    enum Tab: String { case speaker, listen, read }
+
+    static let fontSizeRange: ClosedRange<Double> = 14...96
+    static let speedRange: ClosedRange<Double> = 0.5...2.0
+
+    let speech = SpeechReader()
+    let exporter = AudioExporter()
+    private let defaults = UserDefaults.standard
+
+    @Published var text: String { didSet { defaults.set(text, forKey: "text") } }
+    @Published var fontSize: Double { didSet { defaults.set(fontSize, forKey: "fontSize") } }
+    @Published var theme: ReadingTheme { didSet { defaults.set(theme.rawValue, forKey: "theme") } }
+    @Published var readingFont: ReadingFont { didSet { defaults.set(readingFont.rawValue, forKey: "readingFont") } }
+    @Published var boldText: Bool { didSet { defaults.set(boldText, forKey: "boldText") } }
+    @Published var lineSpacing: LineSpacing { didSet { defaults.set(lineSpacing.rawValue, forKey: "lineSpacing") } }
+    @Published var letterSpacing: LetterSpacing { didSet { defaults.set(letterSpacing.rawValue, forKey: "letterSpacing") } }
+    /// Read tab: a soft band marks the line being read, to keep your place.
+    @Published var readingLine: Bool { didSet { defaults.set(readingLine, forKey: "readingLine") } }
+
+    var style: ReadingStyle {
+        ReadingStyle(theme: effectiveTheme, font: readingFont, bold: boldText, size: fontSize,
+                     lineSpacing: lineSpacing, letterSpacing: letterSpacing)
+    }
+    @Published var speed: Double {
+        didSet {
+            defaults.set(speed, forKey: "speed")
+            speech.restartWithNewSettings(voiceID: effectiveVoiceID, speed: speed)
+        }
+    }
+    @Published var language: String {
+        didSet {
+            defaults.set(language, forKey: "language")
+            if !voices.contains(where: { $0.identifier == voiceID }) {
+                voiceID = voices.first?.identifier
+            }
+        }
+    }
+    @Published var voiceID: String? {
+        didSet {
+            defaults.set(voiceID, forKey: "voiceID")
+            speech.restartWithNewSettings(voiceID: effectiveVoiceID, speed: speed)
+        }
+    }
+    /// Read the text again and again until stopped (a Supporter feature).
+    @Published var loopEnabled: Bool { didSet { defaults.set(loopEnabled, forKey: "loopEnabled") } }
+    /// The speaker's keys click when pressed.
+    @Published var keySounds: Bool { didSet { defaults.set(keySounds, forKey: "keySounds") } }
+    /// The speaker's holes light up and ripple while reading. Off unless chosen.
+    @Published var bigLight: Bool { didSet { defaults.set(bigLight, forKey: "bigLight") } }
+    /// The tab on screen, kept so the app opens where it was left.
+    @Published var tab: Tab { didSet { defaults.set(tab.rawValue, forKey: "tab") } }
+
+    // MARK: Supporter features
+    //
+    // Supporters can choose any voice, use Loop, pick any theme, save audio and
+    // use the Claude buttons. Everyone else gets the best voice for their
+    // language, no loop, and the Standard or Soft theme. A choice made while a
+    // Supporter is kept, so it comes back if they support again.
+
+    /// Mirror of SupporterStore.isSupporter.
+    @Published private(set) var isSupporter: Bool
+    private var supporterWatch: AnyCancellable?
+
+    /// Where the Supporter sheet shows: over the tabs, or over a sheet that's
+    /// already open (iOS shows one sheet at a time from each screen).
+    enum SupporterHost { case main, settings, looks }
+    @Published var supporterHost: SupporterHost?
+
+    /// The Supporter sheet over the tabs (any locked button there opens it).
+    var showingSupporter: Bool {
+        get { supporterHost != nil }
+        set { supporterHost = newValue ? .main : nil }
+    }
+
+    var effectiveVoiceID: String? { isSupporter ? voiceID : defaultVoiceID }
+    var defaultVoiceID: String? { voices.first?.identifier }
+    var effectiveTheme: ReadingTheme { isSupporter || theme.isFree ? theme : .system }
+    var loopActive: Bool { loopEnabled && isSupporter }
+
+    /// Goes up each time there was nothing to read (the speaker shakes).
+    @Published private(set) var nothingToReadCount = 0
+
+    /// The text split into paragraphs, frozen when reading starts.
+    @Published private(set) var paragraphs: [Paragraph] = []
+
+    // MARK: Claude buttons (Supporter)
+
+    /// Claude's answer, shown and read in place of the text until closed.
+    @Published private(set) var answer: AIAnswer?
+    /// The button whose answer is on its way.
+    @Published private(set) var aiWorking: AIPreset?
+    /// Shown as an alert.
+    @Published var aiError: AIError?
+    private var aiTask: Task<Void, Never>?
+
+    /// What Play, Loop and Save Audio use: Claude's answer while one is shown, otherwise the text.
+    var readingText: String { answer?.text ?? text }
+
+    /// The paragraphs to show: frozen while reading, fresh otherwise.
+    var shownParagraphs: [Paragraph] {
+        speech.state == .idle ? Self.split(readingText) : paragraphs
+    }
+
+    /// A finished audio file waiting to be shared (Save Audio).
+    @Published var audioToShare: URL?
+
+    private var observers: [NSObjectProtocol] = []
+    private var speechWatch: AnyCancellable?
+    private var nowPlaying: NowPlaying?
+
+    static let shared = ReaderModel()
+
+    let languages = SpeechReader.availableLanguages()
+    var voices: [AVSpeechSynthesisVoice] { SpeechReader.voices(forLanguage: language) }
+
+    private static func clamped(_ value: Double?, to range: ClosedRange<Double>, default fallback: Double) -> Double {
+        guard let value, value.isFinite else { return fallback }
+        return min(max(value, range.lowerBound), range.upperBound)
+    }
+
+    init() {
+        text = defaults.string(forKey: "text") ?? ""
+        fontSize = Self.clamped(defaults.object(forKey: "fontSize") as? Double, to: Self.fontSizeRange, default: 24)
+        theme = defaults.string(forKey: "theme").flatMap(ReadingTheme.init) ?? .system
+        readingFont = defaults.string(forKey: "readingFont").flatMap(ReadingFont.init) ?? .system
+        boldText = defaults.bool(forKey: "boldText")
+        lineSpacing = defaults.string(forKey: "lineSpacing").flatMap(LineSpacing.init) ?? .normal
+        letterSpacing = defaults.string(forKey: "letterSpacing").flatMap(LetterSpacing.init) ?? .normal
+        readingLine = defaults.bool(forKey: "readingLine")
+        keySounds = defaults.object(forKey: "keySounds") as? Bool ?? true
+        bigLight = defaults.bool(forKey: "bigLight")
+        loopEnabled = defaults.bool(forKey: "loopEnabled")
+        tab = defaults.string(forKey: "tab").flatMap(Tab.init) ?? .speaker
+        isSupporter = SupporterStore.shared.isSupporter
+        speed = Self.clamped(defaults.object(forKey: "speed") as? Double, to: Self.speedRange, default: 1.0)
+        let allLanguages = SpeechReader.availableLanguages()
+        let savedLanguage = defaults.string(forKey: "language")
+        language = savedLanguage.flatMap { allLanguages.contains($0) ? $0 : nil } ?? SpeechReader.defaultLanguage()
+        let savedVoice = defaults.string(forKey: "voiceID")
+        let available = SpeechReader.voices(forLanguage: language)
+        voiceID = available.contains { $0.identifier == savedVoice } ? savedVoice : available.first?.identifier
+
+        let center = NotificationCenter.default
+        // A voice downloaded in Settings shows up without restarting.
+        observers.append(center.addObserver(forName: AVSpeechSynthesizer.availableVoicesDidChangeNotification,
+                                            object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.objectWillChange.send() }
+        })
+        // Text shared from another app ("Read with Just Tell Me") arrives here.
+        observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification,
+                                            object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.takeSharedText() }
+        })
+
+        supporterWatch = SupporterStore.shared.$isSupporter
+            .removeDuplicates()
+            .sink { [weak self] value in
+                MainActor.assumeIsolated {
+                    guard let self, self.isSupporter != value else { return }
+                    self.isSupporter = value
+                    self.speech.restartWithNewSettings(voiceID: self.effectiveVoiceID, speed: self.speed)
+                }
+            }
+        speech.onFinish = { [weak self] in self?.repeatIfLooping() }
+
+        let nowPlaying = NowPlaying(model: self)
+        self.nowPlaying = nowPlaying
+        speechWatch = speech.$state
+            .removeDuplicates()
+            .sink { [weak self] state in
+                MainActor.assumeIsolated { self?.nowPlaying?.update(state: state) }
+            }
+    }
+
+    /// Loop: start again from the top after a short pause.
+    private func repeatIfLooping() {
+        guard loopActive, hasReadingText else { return }
+        speech.speak(readingText, from: 0, voiceID: effectiveVoiceID, speed: speed, delay: 1.0)
+    }
+
+    var hasText: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    var hasReadingText: Bool { !readingText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    /// How the text is described in the Lock Screen's player.
+    var nowPlayingTitle: String {
+        if let answer { return answer.preset.answerTitle }
+        let words = text.split { $0.isWhitespace || $0.isNewline }.prefix(8).joined(separator: " ")
+        return words.isEmpty ? "Just Tell Me" : words
+    }
+
+    // MARK: Actions
+
+    func playPause() {
+        switch speech.state {
+        case .speaking: speech.pause()
+        case .paused: speech.resume()
+        case .idle: read(from: 0)
+        }
+    }
+
+    func read(from location: Int) {
+        guard hasReadingText else {
+            nothingToRead()
+            return
+        }
+        NowPlaying.activateAudio()
+        if speech.state == .idle { paragraphs = Self.split(readingText) }
+        speech.speak(readingText, from: location, voiceID: effectiveVoiceID, speed: speed)
+    }
+
+    func stop() { speech.stop() }
+
+    /// Nothing to read: the speaker shakes and the phone taps.
+    func nothingToRead() {
+        nothingToReadCount += 1
+        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+    }
+
+    /// Text from the Paste button (Apple's own, so iOS doesn't ask every time),
+    /// a share from another app, or a drop. Replaces the text and reads it.
+    func readNewText(_ newText: String, from source: String) {
+        guard !newText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            nothingToRead()
+            return
+        }
+        inputLog.notice("read \((newText as NSString).length) chars from \(source, privacy: .public)")
+        speech.stop()
+        closeAnswer()
+        text = newText
+        read(from: 0)
+    }
+
+    /// Paste without reading (the Read tab: eyes only).
+    func replaceText(_ newText: String) {
+        guard !newText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        speech.stop()
+        closeAnswer()
+        text = newText
+    }
+
+    func clearText() {
+        speech.stop()
+        closeAnswer()
+        text = ""
+    }
+
+    /// The Copy button above an answer.
+    func copyAnswer() {
+        guard let answer else { return }
+        UIPasteboard.general.string = answer.text
+    }
+
+    // MARK: Shared from other apps
+
+    /// Picks up text that the Share sheet extension left for the app.
+    func takeSharedText() {
+        guard let shared = SharedInbox.take() else { return }
+        inputLog.notice("shared text arrived: \((shared.text as NSString).length) chars")
+        if shared.read {
+            readNewText(shared.text, from: "share")
+        } else {
+            replaceText(shared.text)
+        }
+    }
+
+    // MARK: Save as audio (Supporter)
+
+    /// Renders the text into an .m4a file, then offers it in the share sheet
+    /// (Save to Files, AirDrop, Messages…). Callers check `isSupporter` first.
+    func saveAudio() {
+        guard hasReadingText, isSupporter, !exporter.isWorking else { return }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Audio", isDirectory: true)
+        try? FileManager.default.removeItem(at: folder)   // last time's file is no longer needed
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent(suggestedFileName + ".m4a")
+        exporter.export(text: readingText, voiceID: effectiveVoiceID, speed: speed, to: url)
+    }
+
+    /// The first few words of the text, safe for a file name.
+    var suggestedFileName: String {
+        let words = text.split { $0.isWhitespace || $0.isNewline }.prefix(6).joined(separator: " ")
+        let cleaned = String(words.components(separatedBy: CharacterSet(charactersIn: "/:\\?%*|\"<>")).joined().prefix(60))
+        let name = cleaned.isEmpty ? "Just Tell Me" : cleaned
+        return answer.map { "\($0.preset.answerTitle) - \(name)" } ?? name
+    }
+
+    // MARK: Claude actions
+
+    /// Sends the text to Claude and reads the answer aloud. Callers check
+    /// `isSupporter` first (others are shown the Supporter sheet).
+    func askAI(_ preset: AIPreset) {
+        guard isSupporter, aiWorking == nil else { return }
+        guard hasText else {
+            nothingToRead()
+            return
+        }
+        speech.stop()
+        answer = nil
+        aiWorking = preset
+        let source = text, language = language
+        inputLog.notice("ai \(preset.rawValue, privacy: .public): \((source as NSString).length) chars")
+        aiTask = Task {
+            defer { aiWorking = nil; aiTask = nil }
+            do {
+                guard let proof = await Self.proof() else { throw AIError.notSupporter }
+                let result = try await AIClient.ask(preset, text: source, language: language, proof: proof)
+                guard !Task.isCancelled, text == source else { return }
+                inputLog.notice("ai answer: \((result.text as NSString).length) chars, \(result.remaining ?? -1) left")
+                speech.stop()
+                answer = result
+                read(from: 0)
+            } catch {
+                guard !Task.isCancelled else { return }
+                let aiError = error as? AIError ?? .unavailable
+                inputLog.notice("ai failed: \(String(describing: aiError), privacy: .public)")
+                self.aiError = aiError
+            }
+        }
+    }
+
+    /// A 1-2-3 key: Claude for Supporters, the Supporter sheet for everyone else.
+    func press(_ preset: AIPreset) {
+        if isSupporter { askAI(preset) } else { showingSupporter = true }
+    }
+
+    /// Back to the person's own text.
+    func closeAnswer() {
+        aiTask?.cancel()
+        aiTask = nil
+        aiWorking = nil
+        guard answer != nil else { return }
+        speech.stop()
+        answer = nil
+    }
+
+    private static func proof() async -> String? {
+        #if DEBUG
+        // Local server tests only: -Debug.aiProof <anything the test server accepts>
+        if let proof = UserDefaults.standard.string(forKey: "Debug.aiProof") { return proof }
+        #endif
+        return await SupporterStore.shared.supportProof()
+    }
+
+    static func split(_ text: String) -> [Paragraph] {
+        var result: [Paragraph] = []
+        let ns = text as NSString
+        ns.enumerateSubstrings(in: NSRange(location: 0, length: ns.length), options: .byParagraphs) { sub, range, _, _ in
+            guard let sub, !sub.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+            result.append(Paragraph(id: result.count, range: range, text: sub))
+        }
+        return result
+    }
+}

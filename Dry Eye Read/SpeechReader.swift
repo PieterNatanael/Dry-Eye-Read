@@ -1,0 +1,254 @@
+//
+//  SpeechReader.swift
+//  Just Tell Me
+//
+//  Reads text aloud with Apple's on-device voices (free, offline, no API cost)
+//  and reports which word is being spoken so the UI can highlight it.
+//
+
+import AVFoundation
+
+@MainActor
+final class SpeechReader: NSObject, ObservableObject {
+    enum State { case idle, speaking, paused }
+
+    @Published private(set) var state: State = .idle
+    /// UTF-16 range, in the full text, of the word being spoken right now.
+    @Published private(set) var spokenRange: NSRange?
+    /// Set when the voice never started (missing or broken voice data); the
+    /// screen tells the person and clears it.
+    @Published var voiceFailed = false
+
+    private let synthesizer = AVSpeechSynthesizer()
+    private var fullText = ""
+    /// Where the current utterance starts in `fullText` (UTF-16 offset).
+    private var utteranceOffset = 0
+    private var currentUtterance: ObjectIdentifier?
+    /// Voice and speed of the current reading, to start it again if resuming fails.
+    private var currentVoiceID: String?
+    private var currentSpeed: Double = 1
+    /// Reading volume, 0…1 (the mini speaker's knob).
+    private(set) var volume: Float = 1
+    private var volumeRestart: Task<Void, Never>?
+    /// The first word of the current utterance has been spoken. (A broken
+    /// voice can report that it started without ever saying a word.)
+    private var started = false
+    private var watchdog: Task<Void, Never>?
+
+    /// Silences speech while keeping highlighting and timing (launch with `-muteSpeech YES`).
+    var isMuted = UserDefaults.standard.bool(forKey: "muteSpeech")
+
+    /// Called when the text has been read to the end (not when stopped). Used by Loop.
+    var onFinish: (() -> Void)?
+
+    override init() {
+        super.init()
+        synthesizer.delegate = self
+    }
+
+    // MARK: Playback
+
+    /// Starts reading `text` from UTF-16 offset `location`, after `delay` seconds of silence.
+    func speak(_ text: String, from location: Int = 0, voiceID: String?, speed: Double, delay: TimeInterval = 0) {
+        let ns = text as NSString
+        let start = min(max(location, 0), ns.length)
+        let remainder = ns.substring(from: start)
+        guard !remainder.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            stop()
+            return
+        }
+
+        fullText = text
+        utteranceOffset = start
+        currentVoiceID = voiceID
+        currentSpeed = speed
+
+        let utterance = AVSpeechUtterance(string: remainder)
+        utterance.rate = Self.rate(forSpeed: speed)
+        if let voiceID, let voice = AVSpeechSynthesisVoice(identifier: voiceID) {
+            utterance.voice = voice
+        }
+        utterance.volume = isMuted ? 0 : volume
+        utterance.preUtteranceDelay = delay
+
+        let id = ObjectIdentifier(utterance)
+        currentUtterance = id
+        started = false
+        synthesizer.stopSpeaking(at: .immediate)
+        synthesizer.speak(utterance)
+        state = .speaking
+
+        // If the voice can't start (its data is missing or damaged), the
+        // synthesizer just keeps retrying in silence. Don't sit on "playing".
+        watchdog?.cancel()
+        watchdog = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(delay + 6))
+            guard let self, !Task.isCancelled, self.currentUtterance == id, !self.started else { return }
+            self.stop()
+            self.voiceFailed = true
+        }
+    }
+
+    // Pause stops the reading and remembers the word; Play starts again from that
+    // word. AVSpeechSynthesizer's own pause/continue are asynchronous, and fast
+    // clicking could leave it out of step with the app (showing Pause while silent,
+    // or stopping on its own). Stopping and starting is always predictable.
+    func pause() {
+        guard state == .speaking else { return }
+        currentUtterance = nil              // late callbacks of the stopped utterance are ignored
+        synthesizer.stopSpeaking(at: .immediate)
+        state = .paused                     // spokenRange keeps the word to start from
+    }
+
+    func resume() {
+        guard state == .paused else { return }
+        speak(fullText, from: spokenRange?.location ?? utteranceOffset, voiceID: currentVoiceID, speed: currentSpeed)
+    }
+
+    func stop() {
+        currentUtterance = nil
+        synthesizer.stopSpeaking(at: .immediate)
+        state = .idle
+        spokenRange = nil
+    }
+
+    /// Applies a new voice or speed: while reading, by restarting at the current word;
+    /// while paused, by remembering it, so Play starts from the paused word with it.
+    func restartWithNewSettings(voiceID: String?, speed: Double) {
+        switch state {
+        case .idle:
+            return
+        case .speaking:
+            speak(fullText, from: spokenRange?.location ?? utteranceOffset, voiceID: voiceID, speed: speed)
+        case .paused:
+            currentVoiceID = voiceID
+            currentSpeed = speed
+        }
+    }
+
+    /// A new volume. A sentence that's already being spoken can't change
+    /// volume, so while reading, it restarts at the current word once the
+    /// knob has stopped turning for a moment (not on every step).
+    func setVolume(_ newVolume: Float) {
+        volume = min(max(newVolume, 0), 1)
+        volumeRestart?.cancel()
+        guard state == .speaking else { return }
+        volumeRestart = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(0.3))
+            guard let self, !Task.isCancelled, self.state == .speaking else { return }
+            self.speak(self.fullText, from: self.spokenRange?.location ?? self.utteranceOffset,
+                       voiceID: self.currentVoiceID, speed: self.currentSpeed)
+        }
+    }
+
+    /// Maps a user-facing speed (0.5×–2×) to AVSpeechUtterance's 0–1 rate.
+    static func rate(forSpeed speed: Double) -> Float {
+        let rate = AVSpeechUtteranceDefaultSpeechRate * Float(speed)
+        return min(max(rate, AVSpeechUtteranceMinimumSpeechRate), AVSpeechUtteranceMaximumSpeechRate)
+    }
+
+    // MARK: Voices
+
+    /// The voice list. Asking the system for it takes a while, and the
+    /// screen needs it several times per redraw, so it is kept until the system
+    /// says voices were added or removed (e.g. after downloading a better one).
+    private static var cachedVoices: [AVSpeechSynthesisVoice]?
+    private static var voicesObserver: NSObjectProtocol?
+
+    static var allVoices: [AVSpeechSynthesisVoice] {
+        if let cachedVoices { return cachedVoices }
+        let voices = AVSpeechSynthesisVoice.speechVoices()
+        cachedVoices = voices
+        if voicesObserver == nil {
+            voicesObserver = NotificationCenter.default.addObserver(
+                forName: AVSpeechSynthesizer.availableVoicesDidChangeNotification, object: nil, queue: .main
+            ) { _ in
+                MainActor.assumeIsolated { cachedVoices = nil }
+            }
+        }
+        return voices
+    }
+
+    /// Voices for one language, most natural first, novelty voices (Bells, Bubbles…) removed.
+    static func voices(forLanguage language: String) -> [AVSpeechSynthesisVoice] {
+        allVoices
+            .filter { $0.language == language && !$0.voiceTraits.contains(.isNoveltyVoice) }
+            .sorted {
+                if $0.quality != $1.quality { return $0.quality.rawValue > $1.quality.rawValue }
+                if family($0) != family($1) { return family($0) < family($1) }
+                return $0.name < $1.name
+            }
+    }
+
+    /// 0 = modern Apple voices (Samantha…), 1 = older system voices (Fred, Kathy…),
+    /// 2 = Eloquence voices (Eddy, Grandma…), which sound robotic as a default.
+    private static func family(_ voice: AVSpeechSynthesisVoice) -> Int {
+        if voice.identifier.hasPrefix("com.apple.voice.") { return 0 }
+        if voice.identifier.contains(".eloquence.") { return 2 }
+        return 1
+    }
+
+    /// Every language that has at least one regular voice, as BCP-47 codes (e.g. "en-US").
+    static func availableLanguages() -> [String] {
+        let codes = Set(allVoices
+            .filter { !$0.voiceTraits.contains(.isNoveltyVoice) }
+            .map(\.language))
+        return codes.sorted { languageName($0) < languageName($1) }
+    }
+
+    static func languageName(_ code: String) -> String {
+        Locale.current.localizedString(forIdentifier: code) ?? code
+    }
+
+    /// The language to start with: the device's own language if a voice exists for it.
+    static func defaultLanguage() -> String {
+        let languages = availableLanguages()
+        let preferred = AVSpeechSynthesisVoice.currentLanguageCode()
+        if languages.contains(preferred) { return preferred }
+        let base = preferred.split(separator: "-").first.map(String.init) ?? preferred
+        return languages.first { $0.hasPrefix(base + "-") } ?? languages.first ?? "en-US"
+    }
+
+    static func label(for voice: AVSpeechSynthesisVoice) -> String {
+        var details: [String] = []
+        switch voice.gender {
+        case .male: details.append("Male")
+        case .female: details.append("Female")
+        default: break
+        }
+        switch voice.quality {
+        case .premium: details.append("Premium")
+        case .enhanced: details.append("Enhanced")
+        default: break
+        }
+        return details.isEmpty ? voice.name : "\(voice.name) (\(details.joined(separator: ", ")))"
+    }
+}
+
+// MARK: - AVSpeechSynthesizerDelegate
+
+extension SpeechReader: AVSpeechSynthesizerDelegate {
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer,
+                                       willSpeakRangeOfSpeechString characterRange: NSRange,
+                                       utterance: AVSpeechUtterance) {
+        let id = ObjectIdentifier(utterance)
+        Task { @MainActor in
+            guard id == self.currentUtterance else { return }
+            self.started = true
+            self.spokenRange = NSRange(location: characterRange.location + self.utteranceOffset,
+                                       length: characterRange.length)
+        }
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer,
+                                       didFinish utterance: AVSpeechUtterance) {
+        let id = ObjectIdentifier(utterance)
+        Task { @MainActor in
+            guard id == self.currentUtterance else { return }
+            self.currentUtterance = nil
+            self.state = .idle
+            self.spokenRange = nil
+            self.onFinish?()
+        }
+    }
+}

@@ -1,17 +1,28 @@
 //
 //  Dry_Eye_ReadApp.swift
-//  Dry Eye Read
+//  Just Tell Me (formerly Dry Eye Read)
 //
-//  Created by Pieter Yoshua Natanael on 14/12/23.
+//  Paste any text and listen, or read it in big, comfortable letters. Supporters
+//  can press 1, 2 or 3 to hear a summary, a simple explanation or only what
+//  matters, written by Claude.
 //
 
 import SwiftUI
 
 @main
-struct Dry_Eye_ReadApp: App {
+struct JustTellMeApp: App {
+    @StateObject private var model = ReaderModel.shared
+
+    init() {
+        SupporterStore.shared.start()
+    }
+
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .environmentObject(model)
+                .environmentObject(model.speech)
+                .environmentObject(model.exporter)
         }
     }
 }

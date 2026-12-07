@@ -11,6 +11,19 @@
 		219CB4642B2AB0CB00F58FB3 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 219CB4632B2AB0CB00F58FB3 /* ContentView.swift */; };
 		219CB4662B2AB0CE00F58FB3 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 219CB4652B2AB0CE00F58FB3 /* Assets.xcassets */; };
 		219CB4692B2AB0CE00F58FB3 /* Preview Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 219CB4682B2AB0CE00F58FB3 /* Preview Assets.xcassets */; };
+		4A5400000000000000000002 /* ReaderModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A5400000000000000000001 /* ReaderModel.swift */; };
+		4A5400000000000000000004 /* SpeechReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A5400000000000000000003 /* SpeechReader.swift */; };
+		4A5400000000000000000006 /* AIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A5400000000000000000005 /* AIClient.swift */; };
+		4A5400000000000000000008 /* AudioExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A5400000000000000000007 /* AudioExporter.swift */; };
+		4A540000000000000000000A /* ReadingStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A5400000000000000000009 /* ReadingStyle.swift */; };
+		4A540000000000000000000C /* Supporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A540000000000000000000B /* Supporter.swift */; };
+		4A540000000000000000000E /* NowPlaying.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A540000000000000000000D /* NowPlaying.swift */; };
+		4A5400000000000000000010 /* SharedInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A540000000000000000000F /* SharedInbox.swift */; };
+		4A5400000000000000000012 /* SpeakerParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A5400000000000000000011 /* SpeakerParts.swift */; };
+		4A5400000000000000000014 /* SpeakerTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A5400000000000000000013 /* SpeakerTab.swift */; };
+		4A5400000000000000000016 /* ListenTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A5400000000000000000015 /* ListenTab.swift */; };
+		4A5400000000000000000018 /* ReadTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A5400000000000000000017 /* ReadTab.swift */; };
+		4A540000000000000000001A /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A5400000000000000000019 /* SettingsView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -19,6 +32,20 @@
 		219CB4632B2AB0CB00F58FB3 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		219CB4652B2AB0CE00F58FB3 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		219CB4682B2AB0CE00F58FB3 /* Preview Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Preview Assets.xcassets"; sourceTree = "<group>"; };
+		4A5400000000000000000001 /* ReaderModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderModel.swift; sourceTree = "<group>"; };
+		4A5400000000000000000003 /* SpeechReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechReader.swift; sourceTree = "<group>"; };
+		4A5400000000000000000005 /* AIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIClient.swift; sourceTree = "<group>"; };
+		4A5400000000000000000007 /* AudioExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioExporter.swift; sourceTree = "<group>"; };
+		4A5400000000000000000009 /* ReadingStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadingStyle.swift; sourceTree = "<group>"; };
+		4A540000000000000000000B /* Supporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Supporter.swift; sourceTree = "<group>"; };
+		4A540000000000000000000D /* NowPlaying.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowPlaying.swift; sourceTree = "<group>"; };
+		4A540000000000000000000F /* SharedInbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedInbox.swift; sourceTree = "<group>"; };
+		4A5400000000000000000011 /* SpeakerParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeakerParts.swift; sourceTree = "<group>"; };
+		4A5400000000000000000013 /* SpeakerTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeakerTab.swift; sourceTree = "<group>"; };
+		4A5400000000000000000015 /* ListenTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListenTab.swift; sourceTree = "<group>"; };
+		4A5400000000000000000017 /* ReadTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadTab.swift; sourceTree = "<group>"; };
+		4A5400000000000000000019 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		4A540000000000000000001B /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -51,6 +78,20 @@
 		219CB4602B2AB0CB00F58FB3 /* Dry Eye Read */ = {
 			isa = PBXGroup;
 			children = (
+				4A540000000000000000001B /* Info.plist */,
+				4A5400000000000000000019 /* SettingsView.swift */,
+				4A5400000000000000000017 /* ReadTab.swift */,
+				4A5400000000000000000015 /* ListenTab.swift */,
+				4A5400000000000000000013 /* SpeakerTab.swift */,
+				4A5400000000000000000011 /* SpeakerParts.swift */,
+				4A540000000000000000000F /* SharedInbox.swift */,
+				4A540000000000000000000D /* NowPlaying.swift */,
+				4A540000000000000000000B /* Supporter.swift */,
+				4A5400000000000000000009 /* ReadingStyle.swift */,
+				4A5400000000000000000007 /* AudioExporter.swift */,
+				4A5400000000000000000005 /* AIClient.swift */,
+				4A5400000000000000000003 /* SpeechReader.swift */,
+				4A5400000000000000000001 /* ReaderModel.swift */,
 				219CB4612B2AB0CB00F58FB3 /* Dry_Eye_ReadApp.swift */,
 				219CB4632B2AB0CB00F58FB3 /* ContentView.swift */,
 				219CB4652B2AB0CE00F58FB3 /* Assets.xcassets */,
@@ -137,6 +178,19 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				4A540000000000000000001A /* SettingsView.swift in Sources */,
+				4A5400000000000000000018 /* ReadTab.swift in Sources */,
+				4A5400000000000000000016 /* ListenTab.swift in Sources */,
+				4A5400000000000000000014 /* SpeakerTab.swift in Sources */,
+				4A5400000000000000000012 /* SpeakerParts.swift in Sources */,
+				4A5400000000000000000010 /* SharedInbox.swift in Sources */,
+				4A540000000000000000000E /* NowPlaying.swift in Sources */,
+				4A540000000000000000000C /* Supporter.swift in Sources */,
+				4A540000000000000000000A /* ReadingStyle.swift in Sources */,
+				4A5400000000000000000008 /* AudioExporter.swift in Sources */,
+				4A5400000000000000000006 /* AIClient.swift in Sources */,
+				4A5400000000000000000004 /* SpeechReader.swift in Sources */,
+				4A5400000000000000000002 /* ReaderModel.swift in Sources */,
 				219CB4642B2AB0CB00F58FB3 /* ContentView.swift in Sources */,
 				219CB4622B2AB0CB00F58FB3 /* Dry_Eye_ReadApp.swift in Sources */,
 			);
@@ -270,22 +324,25 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_ASSET_PATHS = "\"Dry Eye Read/Preview Content\"";
 				DEVELOPMENT_TEAM = L295MT4VTH;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Dry Eye Read/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Just Tell Me";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				IPHONEOS_DEPLOYMENT_TARGET = 14.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 3.0;
+				MARKETING_VERSION = 4.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "PieterNatanael.Dry-Eye-Read";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -300,22 +357,25 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_ASSET_PATHS = "\"Dry Eye Read/Preview Content\"";
 				DEVELOPMENT_TEAM = L295MT4VTH;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Dry Eye Read/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Just Tell Me";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				IPHONEOS_DEPLOYMENT_TARGET = 14.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 3.0;
+				MARKETING_VERSION = 4.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "PieterNatanael.Dry-Eye-Read";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;

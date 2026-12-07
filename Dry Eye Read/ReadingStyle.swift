@@ -1,0 +1,434 @@
+//
+//  ReadingStyle.swift
+//  Just Tell Me
+//
+//  Reading comfort (always free): color themes for dry, tired or low-vision
+//  eyes, font, boldness, line and letter spacing. One ReadingStyle value drives
+//  the editor and the read-along views so they always look the same.
+//
+
+import SwiftUI
+import UIKit
+
+// MARK: - Options
+
+enum ReadingTheme: String, CaseIterable, Identifiable {
+    case system, soft, warm, night, highContrast, yellowOnBlack
+    var id: String { rawValue }
+
+    /// Standard and Soft (the original Dry Eye Mode) are free; the rest are for Supporters.
+    var isFree: Bool { self == .system || self == .soft }
+
+    var title: String {
+        switch self {
+        case .system: "Standard"
+        case .soft: "Soft"
+        case .warm: "Warm"
+        case .night: "Night"
+        case .highContrast: "High Contrast"
+        case .yellowOnBlack: "Yellow on Black"
+        }
+    }
+
+    var help: String {
+        switch self {
+        case .system: "Follows your iPhone's light or dark mode"
+        case .soft: "Gray text, gentle on dry eyes (the original Dry Eye Mode)"
+        case .warm: "Paper colors with less blue light"
+        case .night: "Dim and warm for reading in the dark"
+        case .highContrast: "White on black for low vision"
+        case .yellowOnBlack: "Yellow on black, preferred by many low-vision readers"
+        }
+    }
+
+    var background: UIColor {
+        switch self {
+        case .system, .soft: .systemBackground
+        case .warm: UIColor(red: 0.96, green: 0.93, blue: 0.85, alpha: 1)
+        case .night: UIColor(red: 0.11, green: 0.10, blue: 0.09, alpha: 1)
+        case .highContrast, .yellowOnBlack: .black
+        }
+    }
+
+    var text: UIColor {
+        switch self {
+        case .system: .label
+        case .soft: UIColor(white: 0.57, alpha: 1)
+        case .warm: UIColor(red: 0.29, green: 0.23, blue: 0.16, alpha: 1)
+        case .night: UIColor(red: 0.85, green: 0.80, blue: 0.71, alpha: 1)
+        case .highContrast: .white
+        case .yellowOnBlack: UIColor(red: 1.0, green: 0.84, blue: 0.04, alpha: 1)
+        }
+    }
+
+    /// Background of the word being spoken, and of the Read tab's reading line.
+    var highlight: UIColor {
+        switch self {
+        case .system, .soft: UIColor.systemYellow.withAlphaComponent(0.45)
+        case .warm: UIColor(red: 0.95, green: 0.76, blue: 0.31, alpha: 0.6)
+        case .night: UIColor(red: 0.54, green: 0.43, blue: 0.12, alpha: 1)
+        case .highContrast: UIColor(red: 1.0, green: 0.84, blue: 0.04, alpha: 1)
+        case .yellowOnBlack: .white
+        }
+    }
+
+    /// Text color of the word being spoken.
+    var highlightText: UIColor {
+        switch self {
+        case .system, .soft: .label
+        case .warm: text
+        case .night: .white
+        case .highContrast, .yellowOnBlack: .black
+        }
+    }
+
+    /// Forces light or dark controls so the whole screen matches the page.
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system, .soft: nil
+        case .warm: .light
+        case .night, .highContrast, .yellowOnBlack: .dark
+        }
+    }
+}
+
+enum ReadingFont: String, CaseIterable, Identifiable {
+    case system, rounded, serif
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .system: "Standard"
+        case .rounded: "Rounded"
+        case .serif: "Serif"
+        }
+    }
+    var design: UIFontDescriptor.SystemDesign {
+        switch self {
+        case .system: .default
+        case .rounded: .rounded
+        case .serif: .serif
+        }
+    }
+}
+
+enum LineSpacing: String, CaseIterable, Identifiable {
+    case normal, relaxed, extra
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .normal: "Normal"
+        case .relaxed: "Relaxed"
+        case .extra: "Extra"
+        }
+    }
+    /// Extra space between lines, as a fraction of the font size.
+    var factor: Double {
+        switch self {
+        case .normal: 0.25
+        case .relaxed: 0.6
+        case .extra: 1.0
+        }
+    }
+}
+
+enum LetterSpacing: String, CaseIterable, Identifiable {
+    case normal, wide, extra
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .normal: "Normal"
+        case .wide: "Wide"
+        case .extra: "Extra"
+        }
+    }
+    /// Extra space between letters, as a fraction of the font size.
+    var factor: Double {
+        switch self {
+        case .normal: 0
+        case .wide: 0.05
+        case .extra: 0.12
+        }
+    }
+}
+
+// MARK: - Resolved style
+
+struct ReadingStyle: Equatable {
+    var theme: ReadingTheme
+    var font: ReadingFont
+    var bold: Bool
+    var size: Double
+    var lineSpacing: LineSpacing
+    var letterSpacing: LetterSpacing
+
+    var uiFont: UIFont {
+        let base = UIFont.systemFont(ofSize: size, weight: bold ? .semibold : .regular)
+        guard let descriptor = base.fontDescriptor.withDesign(font.design) else { return base }
+        return UIFont(descriptor: descriptor, size: size)
+    }
+
+    var swiftUIFont: Font { Font(uiFont as CTFont) }
+    var lineGap: Double { size * lineSpacing.factor }
+    var kern: Double { size * letterSpacing.factor }
+    /// Space between paragraphs in the read-along views, about one blank line.
+    var paragraphGap: Double { size * 0.9 + lineGap }
+
+    var textColor: Color { Color(uiColor: theme.text) }
+    var backgroundColor: Color { Color(uiColor: theme.background) }
+    var highlightColor: Color { Color(uiColor: theme.highlight) }
+
+    /// Attributes for the editor (UITextView).
+    var attributes: [NSAttributedString.Key: Any] {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineSpacing = lineGap
+        return [.font: uiFont, .foregroundColor: theme.text, .kern: kern, .paragraphStyle: paragraph]
+    }
+}
+
+// MARK: - Editor
+
+/// A plain-text editor that honors the reading style (colors, spacing, letter
+/// spacing), which SwiftUI's TextEditor can't do.
+struct ComfortTextEditor: UIViewRepresentable {
+    @Binding var text: String
+    let style: ReadingStyle
+    var placeholder = "Type or paste text here"
+    /// With the reading line on: where its band is (0...1 of the height), so
+    /// scrolling comes to rest with a whole line inside it.
+    var snapLineAt: Double? = nil
+
+    func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
+
+    func makeUIView(context: Context) -> UITextView {
+        let textView = UITextView()
+        textView.delegate = context.coordinator
+        textView.smartQuotesType = .no
+        textView.smartDashesType = .no
+        textView.alwaysBounceVertical = true
+        textView.keyboardDismissMode = .interactive
+        textView.textContainerInset = UIEdgeInsets(top: 20, left: 16, bottom: 40, right: 16)
+        textView.text = text
+        textView.accessibilityHint = placeholder
+        let label = UILabel()
+        label.text = placeholder
+        label.numberOfLines = 0
+        label.tag = 99
+        label.translatesAutoresizingMaskIntoConstraints = false
+        textView.addSubview(label)
+        NSLayoutConstraint.activate([
+            label.topAnchor.constraint(equalTo: textView.topAnchor, constant: 20),
+            label.leadingAnchor.constraint(equalTo: textView.leadingAnchor, constant: 21),
+            label.widthAnchor.constraint(equalTo: textView.widthAnchor, constant: -42),
+        ])
+        apply(style, to: textView)
+        context.coordinator.appliedStyle = style
+        return textView
+    }
+
+    func updateUIView(_ textView: UITextView, context: Context) {
+        context.coordinator.text = $text
+        context.coordinator.snapLineAt = snapLineAt
+        context.coordinator.bandHeight = style.uiFont.lineHeight + style.lineGap + 8
+        if textView.text != text {
+            textView.text = text
+            apply(style, to: textView)
+        } else if context.coordinator.appliedStyle != style {
+            apply(style, to: textView)
+        }
+        context.coordinator.appliedStyle = style
+        (textView.viewWithTag(99) as? UILabel)?.isHidden = !text.isEmpty
+    }
+
+    private func apply(_ style: ReadingStyle, to textView: UITextView) {
+        textView.backgroundColor = style.theme.background
+        textView.tintColor = style.theme.text
+        textView.typingAttributes = style.attributes
+        let selected = textView.selectedRange
+        textView.textStorage.setAttributes(style.attributes, range: NSRange(location: 0, length: textView.textStorage.length))
+        textView.selectedRange = selected
+        if let label = textView.viewWithTag(99) as? UILabel {
+            label.font = style.uiFont
+            label.textColor = style.theme.text.withAlphaComponent(0.45)
+            label.isHidden = !textView.text.isEmpty
+        }
+    }
+
+    final class Coordinator: NSObject, UITextViewDelegate {
+        var text: Binding<String>
+        var appliedStyle: ReadingStyle?
+        var snapLineAt: Double?
+        var bandHeight: CGFloat = 0
+        init(text: Binding<String>) { self.text = text }
+
+        /// Lets the scroll settle with the nearest line centered in the reading band.
+        func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint,
+                                       targetContentOffset: UnsafeMutablePointer<CGPoint>) {
+            guard let fraction = snapLineAt, let textView = scrollView as? UITextView,
+                  !textView.text.isEmpty, !textView.isFirstResponder else { return }
+            let bandCenter = scrollView.bounds.height * fraction + bandHeight / 2
+            let target = targetContentOffset.pointee
+            guard let position = textView.closestPosition(to: CGPoint(x: textView.bounds.width / 2,
+                                                                       y: target.y + bandCenter)) else { return }
+            let line = textView.caretRect(for: position)
+            guard line.height > 0, !line.isInfinite else { return }
+            let inset = scrollView.adjustedContentInset
+            let lowest = -inset.top
+            let highest = max(lowest, scrollView.contentSize.height - scrollView.bounds.height + inset.bottom)
+            let y = min(max(line.midY - bandCenter, lowest), highest)
+            targetContentOffset.pointee = CGPoint(x: target.x, y: y)
+        }
+
+        func textViewDidChange(_ textView: UITextView) {
+            text.wrappedValue = textView.text
+            (textView.viewWithTag(99) as? UILabel)?.isHidden = !textView.text.isEmpty
+        }
+    }
+}
+
+// MARK: - Read-along text
+
+/// The text while it's being read (or the Read tab): paragraphs in the reading
+/// style, with the spoken word highlighted and kept in view. Tap a paragraph
+/// to read from there.
+struct ReadAlongText: View {
+    let paragraphs: [ReaderModel.Paragraph]
+    let spokenRange: NSRange?
+    let style: ReadingStyle
+    var jump: ((Int) -> Void)?
+
+    private var currentParagraph: Int? {
+        guard let spokenRange else { return nil }
+        return paragraphs.last { $0.range.location <= spokenRange.location }?.id
+    }
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: style.paragraphGap) {
+                    ForEach(paragraphs) { paragraph in
+                        Text(highlighted(paragraph))
+                            .font(style.swiftUIFont)
+                            .tracking(style.kern)
+                            .lineSpacing(style.lineGap)
+                            .foregroundStyle(style.textColor)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                            .onTapGesture { jump?(paragraph.range.location) }
+                            .id(paragraph.id)
+                    }
+                }
+                .padding(.horizontal, 21)
+                .padding(.vertical, 20)
+            }
+            .onChange(of: currentParagraph) { _, id in
+                guard let id else { return }
+                withAnimation(.easeInOut(duration: 0.4)) {
+                    proxy.scrollTo(id, anchor: UnitPoint(x: 0, y: 0.3))
+                }
+            }
+        }
+    }
+
+    private func highlighted(_ paragraph: ReaderModel.Paragraph) -> AttributedString {
+        var attributed = AttributedString(paragraph.text)
+        guard let spokenRange,
+              let overlap = spokenRange.intersection(paragraph.range), overlap.length > 0 else {
+            return attributed
+        }
+        let local = NSRange(location: overlap.location - paragraph.range.location, length: overlap.length)
+        if let stringRange = Range(local, in: paragraph.text),
+           let range = Range(stringRange, in: attributed) {
+            attributed[range].backgroundColor = Color(uiColor: style.theme.highlight)
+            attributed[range].foregroundColor = Color(uiColor: style.theme.highlightText)
+        }
+        return attributed
+    }
+}
+
+// MARK: - Appearance sheet ("Aa")
+
+struct AppearanceSettings: View {
+    @EnvironmentObject private var model: ReaderModel
+    @Environment(\.supporterHost) private var supporterHost
+
+    var body: some View {
+        Section {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 12) {
+                ForEach(ReadingTheme.allCases) { theme in
+                    let locked = !theme.isFree && !model.isSupporter
+                    ThemeSwatch(theme: theme, isSelected: model.effectiveTheme == theme, isLocked: locked) {
+                        if locked { model.supporterHost = supporterHost } else { model.theme = theme }
+                    }
+                }
+            }
+            .padding(.vertical, 6)
+        } header: {
+            Text("Theme")
+        } footer: {
+            Text(model.isSupporter
+                 ? model.effectiveTheme.help
+                 : "\(model.effectiveTheme.help). Standard and Soft are free; the other themes are for Supporters.")
+        }
+
+        Section("Text") {
+            HStack(spacing: 12) {
+                Image(systemName: "textformat.size.smaller")
+                Slider(value: $model.fontSize, in: ReaderModel.fontSizeRange, step: 2)
+                Image(systemName: "textformat.size.larger")
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Text size")
+            Picker("Font", selection: $model.readingFont) {
+                ForEach(ReadingFont.allCases) { Text($0.title).tag($0) }
+            }
+            Toggle("Bold text", isOn: $model.boldText)
+            Picker("Line spacing", selection: $model.lineSpacing) {
+                ForEach(LineSpacing.allCases) { Text($0.title).tag($0) }
+            }
+            Picker("Letter spacing", selection: $model.letterSpacing) {
+                ForEach(LetterSpacing.allCases) { Text($0.title).tag($0) }
+            }
+        }
+    }
+}
+
+private struct ThemeSwatch: View {
+    let theme: ReadingTheme
+    let isSelected: Bool
+    let isLocked: Bool
+    let select: () -> Void
+
+    var body: some View {
+        Button(action: select) {
+            VStack(spacing: 4) {
+                Text("Aa")
+                    .font(.system(size: 22, weight: .medium))
+                    .foregroundStyle(Color(uiColor: theme.text))
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .background(Color(uiColor: theme.background), in: RoundedRectangle(cornerRadius: 8))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .strokeBorder(isSelected ? Color.accentColor : Color.secondary.opacity(0.3),
+                                          lineWidth: isSelected ? 3 : 1)
+                    )
+                    .overlay(alignment: .topTrailing) {
+                        if isLocked {
+                            Image(systemName: "lock.fill")
+                                .font(.caption2)
+                                .foregroundStyle(Color(uiColor: theme.text))
+                                .padding(5)
+                        }
+                    }
+                Text(theme.title)
+                    .font(.caption)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isLocked ? "\(theme.title), Supporter theme, locked" : theme.title)
+        .accessibilityHint(theme.help)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
