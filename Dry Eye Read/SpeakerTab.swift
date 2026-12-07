@@ -92,8 +92,10 @@ struct SpeakerTab: View {
                 }
                 Text("1 Summary · 2 Explain simply · 3 What matters")
                     .font(.footnote.weight(.medium))
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
                     .minimumScaleFactor(0.7)
             }
         }
@@ -166,6 +168,7 @@ struct SpeakerTab: View {
             }
         }
         .font(.callout)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .foregroundStyle(dark ? Color.white.opacity(0.75) : Color.black.opacity(0.6))
         .lineLimit(2)
         .multilineTextAlignment(.center)
@@ -253,6 +256,9 @@ struct PasteKey: View {
             .labelStyle(.iconOnly)
             .buttonBorderShape(.roundedRectangle(radius: 6))
             .tint(Color(white: 0.86))
+            // An icon in a fixed-size key: it mustn't grow out of the tray with
+            // large text sizes (the other keys' icons don't either).
+            .dynamicTypeSize(.large)
         }
         .frame(maxWidth: .infinity, minHeight: 50, maxHeight: 50)
         .accessibilityElement(children: .contain)

@@ -12,11 +12,21 @@ import AVFoundation
 final class ShareReader: ObservableObject {
     @Published private(set) var text: String?
     @Published private(set) var loaded = false
+    /// The text in paragraphs (UTF-16 ranges), so a long page draws quickly
+    /// and only the paragraph being read changes as words go by.
+    private(set) var paragraphs: [(id: Int, range: NSRange, text: String)] = []
     let speech = SpeechReader()
     let settings = SharedInbox.loadSettings()
 
     func show(_ text: String?) {
         self.text = text
+        if let text {
+            let ns = text as NSString
+            ns.enumerateSubstrings(in: NSRange(location: 0, length: ns.length), options: .byParagraphs) { sub, range, _, _ in
+                guard let sub, !sub.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+                self.paragraphs.append((self.paragraphs.count, range, sub))
+            }
+        }
         loaded = true
     }
 
@@ -52,14 +62,24 @@ struct ShareView: View {
     var body: some View {
         NavigationStack {
             Group {
-                if let text = reader.text {
-                    ScrollView {
-                        Text(highlighted(text))
-                            .font(.system(size: min(max(reader.settings.fontSize, 18), 48)))
-                            .lineSpacing(reader.settings.fontSize * 0.3)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                if reader.text != nil {
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            LazyVStack(alignment: .leading, spacing: fontSize * 0.8) {
+                                ForEach(reader.paragraphs, id: \.id) { paragraph in
+                                    Text(highlighted(paragraph.text, at: paragraph.range))
+                                        .font(.system(size: fontSize))
+                                        .lineSpacing(fontSize * 0.3)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .id(paragraph.id)
+                                }
+                            }
                             .padding(20)
                             .textSelection(.enabled)
+                        }
+                        .onChange(of: currentParagraph) { _, id in
+                            if let id { withAnimation { proxy.scrollTo(id, anchor: .center) } }
+                        }
                     }
                     .safeAreaInset(edge: .bottom) { controls }
                 } else if reader.loaded {
@@ -103,10 +123,19 @@ struct ShareView: View {
         .background(.bar)
     }
 
-    /// The word being spoken, marked.
-    private func highlighted(_ text: String) -> AttributedString {
+    private var fontSize: Double { min(max(reader.settings.fontSize, 18), 48) }
+
+    private var currentParagraph: Int? {
+        guard let spoken = speech.spokenRange else { return nil }
+        return reader.paragraphs.first { NSLocationInRange(spoken.location, $0.range) }?.id
+    }
+
+    /// The word being spoken, marked, if it's in this paragraph.
+    private func highlighted(_ text: String, at paragraphRange: NSRange) -> AttributedString {
         var result = AttributedString(text)
-        if let range = speech.spokenRange, let swiftRange = Range(range, in: text),
+        if let spoken = speech.spokenRange, NSLocationInRange(spoken.location, paragraphRange),
+           case let range = NSRange(location: spoken.location - paragraphRange.location, length: spoken.length),
+           let swiftRange = Range(range, in: text),
            let lower = AttributedString.Index(swiftRange.lowerBound, within: result),
            let upper = AttributedString.Index(swiftRange.upperBound, within: result) {
             result[lower..<upper].backgroundColor = .yellow.opacity(0.5)

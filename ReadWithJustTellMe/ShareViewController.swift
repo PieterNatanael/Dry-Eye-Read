@@ -28,11 +28,17 @@ final class ShareViewController: UIViewController {
         let items = extensionContext?.inputItems as? [NSExtensionItem] ?? []
         let text = await Self.text(from: items)
         reader.show(text)
+        // Left for the app right away, so it's there even if the sheet is swiped away.
+        if let text = reader.text { SharedInbox.put(text, read: false) }
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        reader.stop()
     }
 
     private func close() {
         reader.stop()
-        if let text = reader.text { SharedInbox.put(text, read: false) }
         extensionContext?.completeRequest(returningItems: nil)
     }
 
@@ -63,8 +69,18 @@ final class ShareViewController: UIViewController {
         return nil
     }
 
+    /// Share sheets have little memory: a very long page is cut at about a book chapter.
+    static let maxLength = 200_000
+
     private static func cleaned(_ text: String) -> String? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
+        guard !trimmed.isEmpty else { return nil }
+        let ns = trimmed as NSString
+        guard ns.length > maxLength else { return trimmed }
+        // Cut at a word, not in the middle of one (or of an emoji).
+        let cut = ns.rangeOfCharacter(from: .whitespacesAndNewlines, options: .backwards,
+                                      range: NSRange(location: 0, length: maxLength)).location
+        let end = cut == NSNotFound ? ns.rangeOfComposedCharacterSequence(at: maxLength).location : cut
+        return ns.substring(to: end)
     }
 }

@@ -30,7 +30,42 @@ final class ReaderModel: ObservableObject {
     let exporter = AudioExporter()
     private let defaults = UserDefaults.standard
 
-    @Published var text: String { didSet { defaults.set(text, forKey: "text") } }
+    @Published var text: String {
+        didSet {
+            guard text != oldValue else { return }
+            saveTextSoon()
+            // Typing in the Read tab while the text is being read (it keeps going
+            // from another tab or the Lock Screen): stop, so the words and the
+            // highlight don't drift apart.
+            if answer == nil && speech.state != .idle { speech.stop() }
+        }
+    }
+    private var textSave: Task<Void, Never>?
+
+    /// Long texts go to a file: iOS won't keep 4 MB or more in its settings.
+    private static var textFile: URL {
+        URL.applicationSupportDirectory.appendingPathComponent("text.txt")
+    }
+
+    private func saveTextSoon() {
+        textSave?.cancel()
+        textSave = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard let self, !Task.isCancelled else { return }
+            self.saveText()
+        }
+    }
+
+    func saveText() {
+        if text.utf8.count < 1_000_000 {
+            defaults.set(text, forKey: "text")
+            try? FileManager.default.removeItem(at: Self.textFile)
+        } else {
+            try? FileManager.default.createDirectory(at: URL.applicationSupportDirectory, withIntermediateDirectories: true)
+            try? text.write(to: Self.textFile, atomically: true, encoding: .utf8)
+            defaults.removeObject(forKey: "text")
+        }
+    }
     @Published var fontSize: Double { didSet { defaults.set(fontSize, forKey: "fontSize") } }
     @Published var theme: ReadingTheme { didSet { defaults.set(theme.rawValue, forKey: "theme") } }
     @Published var readingFont: ReadingFont { didSet { defaults.set(readingFont.rawValue, forKey: "readingFont") } }
@@ -147,7 +182,8 @@ final class ReaderModel: ObservableObject {
     }
 
     init() {
-        text = defaults.string(forKey: "text") ?? ""
+        // The file only exists when the last text was too long for settings.
+        text = (try? String(contentsOf: Self.textFile, encoding: .utf8)) ?? defaults.string(forKey: "text") ?? ""
         fontSize = Self.clamped(defaults.object(forKey: "fontSize") as? Double, to: Self.fontSizeRange, default: 24)
         theme = defaults.string(forKey: "theme").flatMap(ReadingTheme.init) ?? .system
         readingFont = defaults.string(forKey: "readingFont").flatMap(ReadingFont.init) ?? .system
@@ -180,6 +216,12 @@ final class ReaderModel: ObservableObject {
             MainActor.assumeIsolated { self?.takeSharedText() }
         })
 
+        // Leaving the app: save the text now, not half a second later.
+        observers.append(center.addObserver(forName: UIApplication.willResignActiveNotification,
+                                            object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.saveText() }
+        })
+
         // Voice, speed and size for reading in the Share sheet.
         settingsShare = objectWillChange
             .debounce(for: .milliseconds(400), scheduler: RunLoop.main)
@@ -209,6 +251,7 @@ final class ReaderModel: ObservableObject {
     /// Loop: start again from the top after a short pause.
     private func repeatIfLooping() {
         guard loopActive, hasReadingText else { return }
+        NowPlaying.activateAudio()
         speech.speak(readingText, from: 0, voiceID: effectiveVoiceID, speed: speed, delay: 1.0)
     }
 

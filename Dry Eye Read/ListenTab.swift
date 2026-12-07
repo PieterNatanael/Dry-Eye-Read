@@ -39,6 +39,9 @@ struct ListenTab: View {
                 if !editing {
                     Divider()
                     controls
+                        // The keys sit in one row; past this size they'd run off the screen.
+                        // (The text above has its own size setting.)
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 12)
                         .background(.bar)
@@ -54,6 +57,7 @@ struct ListenTab: View {
                     }
                     .labelStyle(.titleAndIcon)
                     .buttonBorderShape(.capsule)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if editing {
@@ -144,7 +148,9 @@ struct ListenTab: View {
                     .foregroundStyle(.secondary)
                 Text(String(format: "%.1f×", model.speed))
                     .monospacedDigit()
-                    .frame(width: 40, alignment: .trailing)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .frame(minWidth: 40, alignment: .trailing)
                     .accessibilityHidden(true)
             }
         }

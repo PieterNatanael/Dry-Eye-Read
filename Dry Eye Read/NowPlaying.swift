@@ -14,6 +14,7 @@ import MediaPlayer
 final class NowPlaying {
     private weak var model: ReaderModel?
     private var observers: [NSObjectProtocol] = []
+    private var deactivation: Task<Void, Never>?
 
     init(model: ReaderModel) {
         self.model = model
@@ -83,9 +84,17 @@ final class NowPlaying {
         case .idle:
             center.nowPlayingInfo = nil
             center.playbackState = .stopped
-            // Let other apps' sound come back up.
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            // Let other apps' sound come back up, unless reading starts again
+            // right away (Loop starts over from the top; giving up the audio
+            // in between would let iOS suspend the app on the Lock Screen).
+            deactivation?.cancel()
+            deactivation = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled, self?.model?.speech.state == .idle else { return }
+                try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            }
         case .speaking, .paused:
+            deactivation?.cancel()
             center.nowPlayingInfo = [
                 MPMediaItemPropertyTitle: model.nowPlayingTitle,
                 MPMediaItemPropertyArtist: "Just Tell Me",

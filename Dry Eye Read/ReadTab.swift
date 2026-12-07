@@ -59,6 +59,7 @@ struct ReadTab: View {
                     }
                     .labelStyle(.titleAndIcon)
                     .buttonBorderShape(.capsule)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if editing {
@@ -115,6 +116,7 @@ struct ReadTab: View {
             .accessibilityLabel("Bigger text")
         }
         .font(.title3)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .buttonStyle(.bordered)
         .buttonBorderShape(.circle)
     }
