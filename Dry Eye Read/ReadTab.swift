@@ -14,6 +14,7 @@ struct ReadTab: View {
     @State private var showingLooks = false
     @State private var pinchStart: Double?
     @FocusState private var editing: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let style = model.style
@@ -42,8 +43,10 @@ struct ReadTab: View {
                 if !editing {
                     Divider()
                     sizeBar
+                        .frame(maxWidth: 640)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 12)
+                        .frame(maxWidth: .infinity)
                         .background(.bar)
                 }
             }
@@ -92,7 +95,8 @@ struct ReadTab: View {
                     }
                 }
                 .supporterSheet(.looks)
-                .presentationDetents([.medium, .large])
+                // At the accessibility text sizes half a screen shows one row: open it full.
+                .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.medium, .large])
             }
         }
     }

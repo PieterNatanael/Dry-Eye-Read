@@ -14,6 +14,7 @@ struct ListenTab: View {
     @EnvironmentObject private var speech: SpeechReader
     @State private var showingSettings = false
     @FocusState private var editing: Bool
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     var body: some View {
         let style = model.style
@@ -42,8 +43,10 @@ struct ListenTab: View {
                         // The keys sit in one row; past this size they'd run off the screen.
                         // (The text above has its own size setting.)
                         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                        .frame(maxWidth: 640)       // iPad: not a screen-wide Play button
                         .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
+                        .padding(.vertical, verticalSizeClass == .compact ? 8 : 12)
+                        .frame(maxWidth: .infinity)
                         .background(.bar)
                 }
             }
@@ -75,8 +78,36 @@ struct ListenTab: View {
         }
     }
 
+    @ViewBuilder
     private var controls: some View {
-        VStack(spacing: 12) {
+        if verticalSizeClass == .compact {
+            // iPhone on its side: two rows, so the text keeps most of the screen.
+            VStack(spacing: 8) {
+                HStack(spacing: 16) {
+                    playbackRow.controlSize(.regular)
+                    speedRow.frame(maxWidth: 280)
+                }
+                ViewThatFits(in: .horizontal) {
+                    aiRow(.subheadline.weight(.medium))
+                    aiRow(.footnote.weight(.medium))
+                }
+                .controlSize(.small)
+            }
+        } else {
+            VStack(spacing: 12) {
+                playbackRow.controlSize(.large)
+                ViewThatFits(in: .horizontal) {
+                    aiRow(.subheadline.weight(.medium))
+                    aiRow(.footnote.weight(.medium))
+                }
+                .controlSize(.regular)
+                speedRow
+            }
+        }
+    }
+
+    /// Play, Stop, Loop and Save Audio.
+    private var playbackRow: some View {
             HStack(spacing: 10) {
                 Button(action: model.playPause) {
                     Label(speech.state == .speaking ? "Pause" : (speech.state == .paused ? "Resume" : "Play"),
@@ -130,14 +161,10 @@ struct ListenTab: View {
                 .buttonStyle(.bordered)
                 .disabled(!model.hasReadingText || model.exporter.isWorking)
             }
-            .controlSize(.large)
+    }
 
-            ViewThatFits(in: .horizontal) {
-                aiRow(.subheadline.weight(.medium))
-                aiRow(.footnote.weight(.medium))
-            }
-            .controlSize(.regular)
-
+    /// Tortoise, slider, hare and the speed.
+    private var speedRow: some View {
             HStack(spacing: 10) {
                 Image(systemName: "tortoise")
                     .foregroundStyle(.secondary)
@@ -153,7 +180,6 @@ struct ListenTab: View {
                     .frame(minWidth: 40, alignment: .trailing)
                     .accessibilityHidden(true)
             }
-        }
     }
 
     /// 1, 2 and 3. All three labels share one size: smaller together on narrow phones.

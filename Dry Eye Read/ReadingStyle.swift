@@ -200,7 +200,7 @@ struct ComfortTextEditor: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
 
     func makeUIView(context: Context) -> UITextView {
-        let textView = UITextView()
+        let textView = ColumnTextView()
         textView.delegate = context.coordinator
         textView.smartQuotesType = .no
         textView.smartDashesType = .no
@@ -215,11 +215,14 @@ struct ComfortTextEditor: UIViewRepresentable {
         label.tag = 99
         label.translatesAutoresizingMaskIntoConstraints = false
         textView.addSubview(label)
+        let leading = label.leadingAnchor.constraint(equalTo: textView.leadingAnchor, constant: 21)
+        let width = label.widthAnchor.constraint(equalTo: textView.widthAnchor, constant: -42)
         NSLayoutConstraint.activate([
             label.topAnchor.constraint(equalTo: textView.topAnchor, constant: 20),
-            label.leadingAnchor.constraint(equalTo: textView.leadingAnchor, constant: 21),
-            label.widthAnchor.constraint(equalTo: textView.widthAnchor, constant: -42),
+            leading, width,
         ])
+        textView.placeholderLeading = leading
+        textView.placeholderWidth = width
         apply(style, to: textView)
         context.coordinator.appliedStyle = style
         return textView
@@ -285,6 +288,30 @@ struct ComfortTextEditor: UIViewRepresentable {
     }
 }
 
+/// A text view whose lines stop at a comfortable length on wide screens (iPad):
+/// past `ReadingColumn.maxWidth` the text sits in a centered column.
+final class ColumnTextView: UITextView {
+    var placeholderLeading: NSLayoutConstraint?
+    var placeholderWidth: NSLayoutConstraint?
+    private var laidOutWidth: CGFloat = 0
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard bounds.width != laidOutWidth else { return }
+        laidOutWidth = bounds.width
+        let padding = textContainer.lineFragmentPadding
+        let side = max(16, (bounds.width - ReadingColumn.maxWidth) / 2 - padding)
+        textContainerInset = UIEdgeInsets(top: 20, left: side, bottom: 40, right: side)
+        placeholderLeading?.constant = side + padding
+        placeholderWidth?.constant = -2 * (side + padding)
+    }
+}
+
+enum ReadingColumn {
+    /// The longest a line of text gets, in points. On iPhone the screen is narrower.
+    static let maxWidth: CGFloat = 720
+}
+
 // MARK: - Read-along text
 
 /// The text while it's being read (or the Read tab): paragraphs in the reading
@@ -317,8 +344,10 @@ struct ReadAlongText: View {
                             .id(paragraph.id)
                     }
                 }
+                .frame(maxWidth: ReadingColumn.maxWidth)
                 .padding(.horizontal, 21)
                 .padding(.vertical, 20)
+                .frame(maxWidth: .infinity)
             }
             .onChange(of: currentParagraph) { _, id in
                 guard let id else { return }

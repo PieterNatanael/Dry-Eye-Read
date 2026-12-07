@@ -14,6 +14,7 @@ struct SpeakerTab: View {
     @EnvironmentObject private var speech: SpeechReader
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var lastWord = Date.distantPast
 
     private var dark: Bool { colorScheme == .dark }
@@ -29,6 +30,15 @@ struct SpeakerTab: View {
                             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                     }
                     .padding(24)
+                } else if verticalSizeClass == .compact {
+                    // iPhone on its side: speaker left, keys right, so it all fits.
+                    ScrollView {
+                        wideRadio(style, size: geometry.size)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                            .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
                 } else {
                     ScrollView {
                         radio(style, width: min(geometry.size.width - 32, 440))
@@ -47,23 +57,54 @@ struct SpeakerTab: View {
     // MARK: The radio
 
     private func radio(_ style: ReadingStyle, width: CGFloat) -> some View {
-        let speakerSize = min(width * 0.58, 250)
-        return VStack(spacing: 18) {
-            HStack(alignment: .center, spacing: 8) {
-                speaker(style, diameter: speakerSize)
-                VStack(spacing: 14) {
-                    EtchedName(dark: dark)
-                        .minimumScaleFactor(0.6)
-                    SpeedKnob(speed: $model.speed, dark: dark, size: min(64, width * 0.17))
-                }
-                .frame(maxWidth: .infinity)
-            }
+        VStack(spacing: 18) {
+            face(style, speakerSize: min(width * 0.58, 250), knobSize: min(64, width * 0.17))
 
             nowReading(style)
 
             CabinetGroove(dark: dark)
                 .padding(.horizontal, 6)
 
+            keys
+        }
+        .padding(20)
+        .background(Cabinet(dark: dark))
+        .frame(maxWidth: width)
+    }
+
+    /// The radio turned on its side for a phone in landscape.
+    private func wideRadio(_ style: ReadingStyle, size: CGSize) -> some View {
+        let width = min(size.width - 32, 760)
+        let speakerSize = min(size.height - 120, width * 0.28, 220)
+        return HStack(alignment: .center, spacing: 20) {
+            VStack(spacing: 12) {
+                face(style, speakerSize: max(speakerSize, 90), knobSize: 56)
+                nowReading(style)
+            }
+            .frame(maxWidth: .infinity)
+            keys
+                .frame(maxWidth: .infinity)
+        }
+        .padding(16)
+        .background(Cabinet(dark: dark))
+        .frame(maxWidth: width)
+    }
+
+    /// The speaker, the name and the speed knob.
+    private func face(_ style: ReadingStyle, speakerSize: CGFloat, knobSize: CGFloat) -> some View {
+        HStack(alignment: .center, spacing: 8) {
+            speaker(style, diameter: speakerSize)
+            VStack(spacing: 14) {
+                EtchedName(dark: dark)
+                    .minimumScaleFactor(0.6)
+                SpeedKnob(speed: $model.speed, dark: dark, size: knobSize)
+            }
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    /// Paste, Play, Stop, Loop, then 1, 2 and 3.
+    private var keys: some View {
             VStack(spacing: 10) {
                 KeyTray {
                     PasteKey { text in model.readNewText(text, from: "paste") }
@@ -98,10 +139,6 @@ struct SpeakerTab: View {
                     .lineLimit(2)
                     .minimumScaleFactor(0.7)
             }
-        }
-        .padding(20)
-        .background(Cabinet(dark: dark))
-        .frame(maxWidth: width)
     }
 
     private var lockBadge: some View {
