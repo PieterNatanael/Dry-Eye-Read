@@ -2,7 +2,7 @@
 //  SharedInbox.swift
 //  Just Tell Me
 //
-//  How "Read with Just Tell Me" in the Share sheet hands text to the app: the
+//  How "Just Tell Me" in the Share sheet hands text to the app: the
 //  extension leaves it in a shared App Group folder, and the app picks it up
 //  the next time it opens. Used by both the app and the extension.
 //
@@ -29,6 +29,32 @@ enum SharedInbox {
         guard let url = fileURL,
               let data = try? JSONEncoder().encode(Item(text: text, read: read, date: Date())) else { return }
         try? data.write(to: url, options: .atomic)
+    }
+
+    // MARK: Voice and size for the Share sheet
+
+    /// The app copies its voice, speed and text size here, so reading in the
+    /// Share sheet sounds and looks like the app.
+    struct Settings {
+        var voiceID: String?
+        var speed: Double
+        var fontSize: Double
+    }
+
+    private static var groupDefaults: UserDefaults? { UserDefaults(suiteName: appGroup) }
+
+    static func saveSettings(_ settings: Settings) {
+        guard let defaults = groupDefaults else { return }
+        defaults.set(settings.voiceID, forKey: "voiceID")
+        defaults.set(settings.speed, forKey: "speed")
+        defaults.set(settings.fontSize, forKey: "fontSize")
+    }
+
+    static func loadSettings() -> Settings {
+        let defaults = groupDefaults
+        return Settings(voiceID: defaults?.string(forKey: "voiceID"),
+                        speed: defaults?.object(forKey: "speed") as? Double ?? 1.0,
+                        fontSize: defaults?.object(forKey: "fontSize") as? Double ?? 28)
     }
 
     /// The app's side: returns the text once, then forgets it. Text older than

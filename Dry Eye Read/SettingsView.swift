@@ -78,9 +78,9 @@ struct SettingsView: View {
                 Section("Read from any app") {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("In Safari, Mail, Notes or any app:")
-                        Label("Select text, tap Share, then Read with Just Tell Me.", systemImage: "square.and.arrow.up")
+                        Label("Select text or open a web page, tap Share, then Just Tell Me. It reads right there.", systemImage: "square.and.arrow.up")
                         Label("Or copy it, open Just Tell Me and press Paste.", systemImage: "doc.on.clipboard")
-                        Text("Don't see Read with Just Tell Me? Swipe the app row in the Share sheet to the end, tap More, and turn it on.")
+                        Text("Don't see Just Tell Me? Swipe the app row in the Share sheet to the end, tap More, and turn it on.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }

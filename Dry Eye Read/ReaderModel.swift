@@ -83,6 +83,11 @@ final class ReaderModel: ObservableObject {
     /// Mirror of SupporterStore.isSupporter.
     @Published private(set) var isSupporter: Bool
     private var supporterWatch: AnyCancellable?
+    private var settingsShare: AnyCancellable?
+
+    private func shareSettings() {
+        SharedInbox.saveSettings(.init(voiceID: effectiveVoiceID, speed: speed, fontSize: fontSize))
+    }
 
     /// Where the Supporter sheet shows: over the tabs, or over a sheet that's
     /// already open (iOS shows one sheet at a time from each screen).
@@ -169,11 +174,17 @@ final class ReaderModel: ObservableObject {
                                             object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.objectWillChange.send() }
         })
-        // Text shared from another app ("Read with Just Tell Me") arrives here.
+        // Text shared from another app ("Just Tell Me" in the Share sheet) arrives here.
         observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification,
                                             object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.takeSharedText() }
         })
+
+        // Voice, speed and size for reading in the Share sheet.
+        settingsShare = objectWillChange
+            .debounce(for: .milliseconds(400), scheduler: RunLoop.main)
+            .sink { [weak self] _ in self?.shareSettings() }
+        shareSettings()
 
         supporterWatch = SupporterStore.shared.$isSupporter
             .removeDuplicates()
