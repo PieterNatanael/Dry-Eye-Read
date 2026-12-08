@@ -55,6 +55,8 @@ struct SettingsView: View {
 
                 AppearanceSettings()
 
+                SpeakerColorSettings()
+
                 Section {
                     Toggle("Reading line in the Read tab", isOn: $model.readingLine)
                     Toggle("Click sounds", isOn: $model.keySounds)

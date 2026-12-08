@@ -350,8 +350,8 @@ struct SupporterView: View {
                             "Hear a text again and again, to learn it or let it sink in")
                     benefit("square.and.arrow.down", "Save as audio",
                             "Listen later on a walk or in the car, or send it to someone")
-                    benefit("paintpalette", "Themes",
-                            "Warm, Night, High Contrast and Yellow on Black")
+                    benefit("paintpalette", "Themes and speaker colors",
+                            "Warm, Night, High Contrast and Yellow on Black, plus 24 colors for the radio")
                 }
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)

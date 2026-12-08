@@ -16,6 +16,7 @@
 		2975799E44283A3894A72044 /* ReadWithJustTellMe.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 5DE9AA62F3182970ABDA1915 /* ReadWithJustTellMe.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		4A5400000000000000000002 /* ReaderModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A5400000000000000000001 /* ReaderModel.swift */; };
 		4A5400000000000000000032 /* TextTidy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A5400000000000000000031 /* TextTidy.swift */; };
+		4A5400000000000000000035 /* SpeakerColor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A5400000000000000000034 /* SpeakerColor.swift */; };
 		4A5400000000000000000033 /* TextTidy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A5400000000000000000031 /* TextTidy.swift */; };
 		4A5400000000000000000004 /* SpeechReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A5400000000000000000003 /* SpeechReader.swift */; };
 		4A5400000000000000000006 /* AIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A5400000000000000000005 /* AIClient.swift */; };
@@ -70,6 +71,7 @@
 		37D36DA281B70E6B06917CE2 /* ReadWithJustTellMe.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = ReadWithJustTellMe.entitlements; sourceTree = "<group>"; };
 		4A5400000000000000000001 /* ReaderModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderModel.swift; sourceTree = "<group>"; };
 		4A5400000000000000000031 /* TextTidy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextTidy.swift; sourceTree = "<group>"; };
+		4A5400000000000000000034 /* SpeakerColor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeakerColor.swift; sourceTree = "<group>"; };
 		4A5400000000000000000003 /* SpeechReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechReader.swift; sourceTree = "<group>"; };
 		4A5400000000000000000005 /* AIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIClient.swift; sourceTree = "<group>"; };
 		4A5400000000000000000007 /* AudioExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioExporter.swift; sourceTree = "<group>"; };
@@ -145,6 +147,7 @@
 				4A5400000000000000000005 /* AIClient.swift */,
 				4A5400000000000000000003 /* SpeechReader.swift */,
 				4A5400000000000000000031 /* TextTidy.swift */,
+				4A5400000000000000000034 /* SpeakerColor.swift */,
 				4A5400000000000000000001 /* ReaderModel.swift */,
 				219CB4612B2AB0CB00F58FB3 /* Dry_Eye_ReadApp.swift */,
 				219CB4632B2AB0CB00F58FB3 /* ContentView.swift */,
@@ -303,6 +306,7 @@
 				4A5400000000000000000006 /* AIClient.swift in Sources */,
 				4A5400000000000000000004 /* SpeechReader.swift in Sources */,
 				4A5400000000000000000032 /* TextTidy.swift in Sources */,
+				4A5400000000000000000035 /* SpeakerColor.swift in Sources */,
 				4A5400000000000000000002 /* ReaderModel.swift in Sources */,
 				219CB4642B2AB0CB00F58FB3 /* ContentView.swift in Sources */,
 				219CB4622B2AB0CB00F58FB3 /* Dry_Eye_ReadApp.swift in Sources */,

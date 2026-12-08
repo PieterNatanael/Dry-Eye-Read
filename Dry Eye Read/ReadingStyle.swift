@@ -410,7 +410,7 @@ struct AppearanceSettings: View {
             }
             .padding(.vertical, 6)
         } header: {
-            Text("Theme")
+            Text("Reading theme")
         } footer: {
             Text(model.isSupporter
                  ? model.effectiveTheme.help

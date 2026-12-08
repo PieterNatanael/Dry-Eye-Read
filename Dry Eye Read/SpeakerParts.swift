@@ -3,7 +3,7 @@
 //  Just Tell Me
 //
 //  The little radio on the Speaker tab, drawn in code: the round speaker with
-//  its grille and status light, the cabinet, the clicky keys and the speed knob.
+//  its grille and status light, the cabinet, the clicky keys and the volume knob.
 //  Same look as the Mac app's mini speaker.
 //
 
@@ -12,10 +12,10 @@ import SwiftUI
 import UIKit
 
 /// The speaker itself: a metal rim with a thin dark groove, and a softly lit
-/// face in the theme's color (silver on the Standard theme).
+/// face in the speaker color (silver on White, graphite on Black).
 struct SpeakerBody: View {
-    let face: Color
-    let dark: Bool
+    let color: SpeakerColor
+    private var dark: Bool { color.isDark }
 
     var body: some View {
         ZStack {
@@ -27,8 +27,7 @@ struct SpeakerBody: View {
             Circle()
                 .fill(Color.black.opacity(dark ? 0.7 : 0.55))
                 .padding(6)
-            Circle()
-                .fill(face)
+            SpeakerSurface(color: color, shape: Circle(), shade: false)
                 .overlay(Circle().fill(LinearGradient(
                     colors: dark ? [.white.opacity(0.16), .white.opacity(0.02)]
                                  : [.white.opacity(0.5), .black.opacity(0.16)],
@@ -153,14 +152,20 @@ struct StatusLED: View {
 
 /// The radio's body: a rounded box, lit from above, with a groove above the keys.
 struct Cabinet: View {
-    let dark: Bool
+    let color: SpeakerColor
+    private var dark: Bool { color.isDark }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 34, style: .continuous)
-        shape
-            .fill(LinearGradient(colors: dark ? [Color(white: 0.28), Color(white: 0.13)]
-                                              : [Color(white: 0.99), Color(white: 0.83)],
-                                 startPoint: .top, endPoint: .bottom))
+        Group {
+            if color.kind == .original {
+                shape.fill(LinearGradient(colors: dark ? [Color(white: 0.28), Color(white: 0.13)]
+                                                       : [Color(white: 0.99), Color(white: 0.83)],
+                                          startPoint: .top, endPoint: .bottom))
+            } else {
+                SpeakerSurface(color: color, shape: shape)
+            }
+        }
             .overlay(shape.strokeBorder(LinearGradient(colors: dark ? [.white.opacity(0.25), .black.opacity(0.5)]
                                                                       : [.white, .black.opacity(0.22)],
                                                          startPoint: .top, endPoint: .bottom), lineWidth: 1))
@@ -327,8 +332,8 @@ final class KeyClick {
         upPlayer?.prepareToPlay()
     }
 
-    private lazy var tickPlayers: [AVAudioPlayer] = (0...SpeedKnob.steps).compactMap { step in
-        let player = try? AVAudioPlayer(data: Self.click(pitch: 1.3 + Double(step) / Double(SpeedKnob.steps) * 1.4,
+    private lazy var tickPlayers: [AVAudioPlayer] = (0...VolumeKnob.steps).compactMap { step in
+        let player = try? AVAudioPlayer(data: Self.click(pitch: 1.3 + Double(step) / Double(VolumeKnob.steps) * 1.4,
                                                         length: 0.014))
         player?.volume = 0.22
         player?.prepareToPlay()
@@ -382,22 +387,21 @@ final class KeyClick {
     }
 }
 
-/// The speed knob (the iPhone's side buttons already do volume). Turn it
-/// around its middle like a real knob: clockwise is faster. 0.5× to 2× in
-/// steps of 0.1, each with a tick you hear and feel.
-struct SpeedKnob: View {
-    @Binding var speed: Double
+/// The radio's knob: the reading volume (Speaker tab). Turn it around its
+/// middle like a real knob: clockwise is louder. Moves in steps, each with a
+/// tick you hear and feel. The reading volume is on top of the phone's own.
+struct VolumeKnob: View {
+    @Binding var volume: Double
     let dark: Bool
     var size: CGFloat = 64
 
-    static let steps = 15                       // 0.5…2.0 in 0.1 steps
-    private static let range = ReaderModel.speedRange
+    static let steps = 20                       // 0…100% in 5% steps
 
     @State private var lastAngle: Double?
     @State private var turning: Double?
 
     /// 0…1 along the knob's travel.
-    private var position: Double { (speed - Self.range.lowerBound) / (Self.range.upperBound - Self.range.lowerBound) }
+    private var position: Double { min(max(volume, 0), 1) }
     private var step: Int { Int((position * Double(Self.steps)).rounded()) }
     private var angle: Angle { .degrees(-135 + position * 270) }
 
@@ -430,14 +434,14 @@ struct SpeedKnob: View {
                     }
             )
 
-            Text(speed == 1 ? "SPEED" : String(format: "%.1f×", speed))
+            Text("VOLUME")
                 .font(.system(size: 10, weight: .semibold).monospacedDigit())
                 .tracking(1.5)
                 .foregroundStyle(dark ? Color.white.opacity(0.55) : Color.black.opacity(0.5))
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Speed")
-        .accessibilityValue(String(format: "%.1f times", speed))
+        .accessibilityLabel("Volume")
+        .accessibilityValue("\(Int((position * 100).rounded())) percent")
         .accessibilityAdjustableAction { direction in
             switch direction {
             case .increment: set(position + 1 / Double(Self.steps))
@@ -451,8 +455,7 @@ struct SpeedKnob: View {
     private func set(_ value: Double) {
         let newStep = Int((min(max(value, 0), 1) * Double(Self.steps)).rounded())
         guard newStep != step else { return }
-        let fraction = Double(newStep) / Double(Self.steps)
-        speed = ((Self.range.lowerBound + fraction * (Self.range.upperBound - Self.range.lowerBound)) * 10).rounded() / 10
+        volume = Double(newStep) / Double(Self.steps)
         KeyClick.shared.tick(step: newStep)
     }
 
@@ -477,7 +480,7 @@ struct SpeedKnob: View {
         ZStack {
             ForEach(0...Self.steps, id: \.self) { mark in
                 let lit = Double(mark) / Double(Self.steps) <= position + 0.001
-                let isNormal = mark == 5   // 1.0×
+                let isNormal = mark == Self.steps   // full volume
                 Capsule()
                     .fill(lit ? (dark ? Color.white.opacity(0.85) : Color.black.opacity(0.7))
                               : (dark ? Color.white.opacity(0.18) : Color.black.opacity(0.15)))
@@ -515,7 +518,7 @@ struct SpeedKnob: View {
                 .rotationEffect(angle)
         }
         .frame(width: size, height: size)
-        .animation(nil, value: speed)
+        .animation(nil, value: volume)
     }
 }
 

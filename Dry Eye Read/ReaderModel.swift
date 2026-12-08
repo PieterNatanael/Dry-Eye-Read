@@ -76,6 +76,8 @@ final class ReaderModel: ObservableObject {
     }
     @Published var fontSize: Double { didSet { defaults.set(fontSize, forKey: "fontSize") } }
     @Published var theme: ReadingTheme { didSet { defaults.set(theme.rawValue, forKey: "theme") } }
+    /// The radio's color on the Speaker tab, apart from the reading theme.
+    @Published var speakerColor: SpeakerColor { didSet { defaults.set(speakerColor.rawValue, forKey: "speakerColor") } }
     @Published var readingFont: ReadingFont { didSet { defaults.set(readingFont.rawValue, forKey: "readingFont") } }
     @Published var boldText: Bool { didSet { defaults.set(boldText, forKey: "boldText") } }
     @Published var lineSpacing: LineSpacing { didSet { defaults.set(lineSpacing.rawValue, forKey: "lineSpacing") } }
@@ -109,6 +111,13 @@ final class ReaderModel: ObservableObject {
     }
     /// Read the text again and again until stopped (a Supporter feature).
     @Published var loopEnabled: Bool { didSet { defaults.set(loopEnabled, forKey: "loopEnabled") } }
+    /// Reading volume, 0…1: the radio's knob, on top of the phone's own volume.
+    @Published var volume: Double {
+        didSet {
+            defaults.set(volume, forKey: "volume")
+            speech.setVolume(Float(volume))
+        }
+    }
     /// The speaker's keys click when pressed.
     @Published var keySounds: Bool { didSet { defaults.set(keySounds, forKey: "keySounds") } }
     /// The speaker's holes light up and ripple while reading. Off unless chosen.
@@ -150,6 +159,9 @@ final class ReaderModel: ObservableObject {
     var effectiveVoiceID: String? { isSupporter ? voiceID : defaultVoiceID }
     var defaultVoiceID: String? { voices.first?.identifier }
     var effectiveTheme: ReadingTheme { isSupporter || theme.isFree ? theme : .system }
+    /// Black unless a Supporter chose one of LBC's colors (a choice is kept
+    /// if support ends, and comes back with it).
+    var effectiveSpeakerColor: SpeakerColor { isSupporter || speakerColor.isFree ? speakerColor : .black }
     var loopActive: Bool { loopEnabled && isSupporter }
 
     /// Goes up each time there was nothing to read (the speaker shakes).
@@ -198,12 +210,14 @@ final class ReaderModel: ObservableObject {
         text = (try? String(contentsOf: Self.textFile, encoding: .utf8)) ?? defaults.string(forKey: "text") ?? ""
         fontSize = Self.clamped(defaults.object(forKey: "fontSize") as? Double, to: Self.fontSizeRange, default: 24)
         theme = defaults.string(forKey: "theme").flatMap(ReadingTheme.init) ?? .system
+        speakerColor = defaults.string(forKey: "speakerColor").flatMap(SpeakerColor.init) ?? .black
         readingFont = defaults.string(forKey: "readingFont").flatMap(ReadingFont.init) ?? .system
         boldText = defaults.bool(forKey: "boldText")
         lineSpacing = defaults.string(forKey: "lineSpacing").flatMap(LineSpacing.init) ?? .normal
         letterSpacing = defaults.string(forKey: "letterSpacing").flatMap(LetterSpacing.init) ?? .normal
         readingLine = defaults.bool(forKey: "readingLine")
         keySounds = defaults.object(forKey: "keySounds") as? Bool ?? true
+        volume = min(max(defaults.object(forKey: "volume") as? Double ?? 1, 0), 1)
         bigLight = defaults.bool(forKey: "bigLight")
         autoTidy = defaults.bool(forKey: "autoTidy")
         loopEnabled = defaults.bool(forKey: "loopEnabled")
@@ -228,6 +242,8 @@ final class ReaderModel: ObservableObject {
                                             object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.takeSharedText() }
         })
+
+        speech.setVolume(Float(volume))   // didSet doesn't run in init
 
         // Leaving the app: save the text now, not half a second later.
         observers.append(center.addObserver(forName: UIApplication.willResignActiveNotification,
