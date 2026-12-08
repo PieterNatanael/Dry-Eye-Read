@@ -131,7 +131,7 @@ struct SpeakerTab: View {
                         .disabled(model.aiWorking != nil && model.aiWorking != preset)
                     }
                 }
-                Text("1 Summary · 2 Explain simply · 3 What matters")
+                Text("1 Summary · 2 Explain simply · 3 Help me learn")
                     .font(.footnote.weight(.medium))
                     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                     .foregroundStyle(.secondary)

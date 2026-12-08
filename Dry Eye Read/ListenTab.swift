@@ -255,7 +255,7 @@ extension AIPreset {
         switch self {
         case .summary: "Summary"
         case .simple: "Simply"
-        case .crucial: "Matters"
+        case .learn: "Learn"
         }
     }
 }

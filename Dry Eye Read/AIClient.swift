@@ -12,7 +12,7 @@
 import Foundation
 
 enum AIPreset: String, CaseIterable, Identifiable {
-    case summary, simple, crucial
+    case summary, simple, learn
 
     var id: String { rawValue }
     var number: Int { (Self.allCases.firstIndex(of: self) ?? 0) + 1 }
@@ -22,7 +22,7 @@ enum AIPreset: String, CaseIterable, Identifiable {
         switch self {
         case .summary: "Summary"
         case .simple: "Explain simply"
-        case .crucial: "Only what matters"
+        case .learn: "Help me learn"
         }
     }
 
@@ -31,7 +31,7 @@ enum AIPreset: String, CaseIterable, Identifiable {
         switch self {
         case .summary: "Summary"
         case .simple: "Explained simply"
-        case .crucial: "What matters"
+        case .learn: "Let's learn"
         }
     }
 
@@ -39,7 +39,7 @@ enum AIPreset: String, CaseIterable, Identifiable {
         switch self {
         case .summary: "Make the text short and read the summary (⌘1)"
         case .simple: "Explain the text in simple words, as if to a 10-year-old (⌘2)"
-        case .crucial: "Tell only what you must know or do (⌘3)"
+        case .learn: "Learn from the text: what it means, a little background, and questions to think about (⌘3)"
         }
     }
 
