@@ -394,15 +394,19 @@ struct VolumeKnob: View {
     @Binding var volume: Double
     let dark: Bool
     var size: CGFloat = 64
+    /// The same knob turns other things too (the Read tab's text size).
+    var title = "VOLUME"
+    var steps = Self.steps
+    var spoken: (Double) -> String = { "\(Int(($0 * 100).rounded())) percent" }
 
-    static let steps = 20                       // 0…100% in 5% steps
+    static let steps = 20                       // 0…100% in 5% steps; also the ticks' pitches
 
     @State private var lastAngle: Double?
     @State private var turning: Double?
 
     /// 0…1 along the knob's travel.
     private var position: Double { min(max(volume, 0), 1) }
-    private var step: Int { Int((position * Double(Self.steps)).rounded()) }
+    private var step: Int { Int((position * Double(steps)).rounded()) }
     private var angle: Angle { .degrees(-135 + position * 270) }
 
     var body: some View {
@@ -434,18 +438,18 @@ struct VolumeKnob: View {
                     }
             )
 
-            Text("VOLUME")
+            Text(title)
                 .font(.system(size: 10, weight: .semibold).monospacedDigit())
                 .tracking(1.5)
                 .foregroundStyle(dark ? Color.white.opacity(0.55) : Color.black.opacity(0.5))
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Volume")
-        .accessibilityValue("\(Int((position * 100).rounded())) percent")
+        .accessibilityLabel(title.capitalized)
+        .accessibilityValue(spoken(position))
         .accessibilityAdjustableAction { direction in
             switch direction {
-            case .increment: set(position + 1 / Double(Self.steps))
-            case .decrement: set(position - 1 / Double(Self.steps))
+            case .increment: set(position + 1 / Double(steps))
+            case .decrement: set(position - 1 / Double(steps))
             @unknown default: break
             }
         }
@@ -453,10 +457,10 @@ struct VolumeKnob: View {
 
     /// Snaps to the nearest step; each new step ticks.
     private func set(_ value: Double) {
-        let newStep = Int((min(max(value, 0), 1) * Double(Self.steps)).rounded())
+        let newStep = Int((min(max(value, 0), 1) * Double(steps)).rounded())
         guard newStep != step else { return }
-        volume = Double(newStep) / Double(Self.steps)
-        KeyClick.shared.tick(step: newStep)
+        volume = Double(newStep) / Double(steps)
+        KeyClick.shared.tick(step: Int((Double(newStep) / Double(steps) * Double(Self.steps)).rounded()))
     }
 
     /// The finger's angle around the knob's middle, or nil right at the middle,
@@ -478,15 +482,15 @@ struct VolumeKnob: View {
 
     private var scale: some View {
         ZStack {
-            ForEach(0...Self.steps, id: \.self) { mark in
-                let lit = Double(mark) / Double(Self.steps) <= position + 0.001
-                let isNormal = mark == Self.steps   // full volume
+            ForEach(0...steps, id: \.self) { mark in
+                let lit = Double(mark) / Double(steps) <= position + 0.001
+                let isNormal = mark == steps        // the top
                 Capsule()
                     .fill(lit ? (dark ? Color.white.opacity(0.85) : Color.black.opacity(0.7))
                               : (dark ? Color.white.opacity(0.18) : Color.black.opacity(0.15)))
                     .frame(width: isNormal ? 3 : 2, height: isNormal || mark % 5 == 0 ? 8 : 5)
                     .offset(y: -(size / 2 + 9))
-                    .rotationEffect(.degrees(-135 + Double(mark) * 270 / Double(Self.steps)))
+                    .rotationEffect(.degrees(-135 + Double(mark) * 270 / Double(steps)))
             }
         }
     }

@@ -343,7 +343,7 @@ struct SupporterView: View {
             if !store.isSupporter {
                 VStack(alignment: .leading, spacing: 12) {
                     benefit("sparkles", "Ask Claude",
-                            "Summarize, explain like you're 10, or only what matters, in one tap")
+                            "Summary, Explain simply or Help me learn, in one tap")
                     benefit("person.2.wave.2", "Choose your voice",
                             "Male, female and every voice on your iPhone")
                     benefit("repeat", "Loop",

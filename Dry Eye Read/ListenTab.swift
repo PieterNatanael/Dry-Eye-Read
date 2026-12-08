@@ -2,9 +2,10 @@
 //  ListenTab.swift
 //  Just Tell Me
 //
-//  Tab 2: the whole text, read aloud with the spoken word highlighted, plus
-//  every control: Play, Stop, Loop, Save Audio, the Claude buttons and speed.
-//  Language, voice and looks are in Settings (the slider button).
+//  Tab 2: the whole text, read aloud with the spoken word highlighted, with
+//  the radio's keys below: Paste, Play, Stop, Loop, Save Audio, Share, and 1, 2, 3
+//  for Claude. Speed, language, voice and looks are in Settings (the slider
+//  button), which also explains 1, 2 and 3.
 //
 
 import SwiftUI
@@ -40,28 +41,16 @@ struct ListenTab: View {
                 if !editing {
                     Divider()
                     controls
-                        // The keys sit in one row; past this size they'd run off the screen.
-                        // (The text above has its own size setting.)
-                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                        .frame(maxWidth: 640)       // iPad: not a screen-wide Play button
+                        .frame(maxWidth: 640)       // iPad: not screen-wide keys
                         .padding(.horizontal, 16)
                         .padding(.vertical, verticalSizeClass == .compact ? 8 : 12)
                         .frame(maxWidth: .infinity)
-                        .background(.bar)
+                        .background { ControlsBackdrop(color: model.effectiveSpeakerColor) }
                 }
             }
             .navigationTitle("Listen")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    PasteButton(payloadType: String.self) { strings in
-                        let text = strings.joined(separator: "\n\n")
-                        Task { @MainActor in model.readNewText(text, from: "paste") }
-                    }
-                    .labelStyle(.titleAndIcon)
-                    .buttonBorderShape(.capsule)
-                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if editing {
                         Button("Done") { editing = false }
@@ -79,184 +68,96 @@ struct ListenTab: View {
         }
     }
 
+    /// The radio's keys, as on the Speaker tab, plus Save Audio and Share.
+    /// Speed is in Settings.
     @ViewBuilder
     private var controls: some View {
         if verticalSizeClass == .compact {
-            // iPhone on its side: two rows, so the text keeps most of the screen.
-            VStack(spacing: 8) {
-                HStack(spacing: 16) {
-                    playbackRow.controlSize(.regular)
-                    speedRow.frame(maxWidth: 280)
-                }
-                ViewThatFits(in: .horizontal) {
-                    aiRow(.subheadline.weight(.medium))
-                    aiRow(.footnote.weight(.medium))
-                }
-                .controlSize(.small)
+            // iPhone on its side: one row, so the text keeps most of the screen.
+            HStack(spacing: 10) {
+                playbackKeys
+                aiKeys
             }
         } else {
-            VStack(spacing: 12) {
-                playbackRow.controlSize(.large)
-                ViewThatFits(in: .horizontal) {
-                    aiRow(.subheadline.weight(.medium))
-                    aiRow(.footnote.weight(.medium))
-                }
-                .controlSize(.regular)
-                speedRow
+            VStack(spacing: 10) {
+                playbackKeys
+                aiKeys
             }
         }
     }
 
-    /// Play, Stop, Loop and Save Audio.
-    private var playbackRow: some View {
-            HStack(spacing: 10) {
-                Button(action: model.playPause) {
-                    Label(speech.state == .speaking ? "Pause" : (speech.state == .paused ? "Resume" : "Play"),
-                          systemImage: speech.state == .speaking ? "pause.fill" : "play.fill")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
+    /// Paste, Play, Stop, Loop, Save Audio and Share.
+    private var playbackKeys: some View {
+        KeyTray {
+            PasteKey { text in model.readNewText(text, from: "paste") }
+            TrayKey(systemImage: speech.state == .speaking ? "pause.fill" : "play.fill",
+                    latched: speech.state == .speaking,
+                    label: speech.state == .speaking ? "Pause" : (speech.state == .paused ? "Resume" : "Play")) {
+                model.playPause()
+            }
+            TrayKey(systemImage: "stop.fill", label: "Stop") { model.stop() }
+                .disabled(speech.state == .idle)
+            TrayKey(systemImage: "repeat", latched: model.loopActive,
+                    label: model.isSupporter ? (model.loopEnabled ? "Loop on" : "Loop off") : "Loop, for Supporters") {
+                if model.isSupporter { model.loopEnabled.toggle() } else { model.showingSupporter = true }
+            }
+            .overlay(alignment: .topTrailing) { if !model.isSupporter { lockBadge } }
+            TrayKey(systemImage: "square.and.arrow.down",
+                    label: model.isSupporter ? "Save as audio" : "Save as audio, for Supporters") {
+                if model.isSupporter { model.saveAudio() } else { model.showingSupporter = true }
+            }
+            .overlay(alignment: .topTrailing) { if !model.isSupporter { lockBadge } }
+            .disabled(!model.hasReadingText || model.exporter.isWorking)
+            ShareKey(text: model.readingText)
                 .disabled(!model.hasReadingText)
-
-                Button("Stop", systemImage: "stop.fill", action: model.stop)
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.bordered)
-                    .disabled(speech.state == .idle)
-
-                Button {
-                    if model.isSupporter { model.loopEnabled.toggle() } else { model.showingSupporter = true }
-                } label: {
-                    Label(model.isSupporter ? "Loop" : "Loop, for Supporters",
-                          systemImage: "repeat")
-                }
-                .labelStyle(.iconOnly)
-                .overlay(alignment: .topTrailing) {
-                    if !model.isSupporter {
-                        Image(systemName: "lock.fill")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(.secondary)
-                            .padding(5)
-                            .allowsHitTesting(false)
-                    }
-                }
-                .buttonStyle(.bordered)
-                .tint(model.loopActive ? .accentColor : nil)
-                .accessibilityValue(model.loopActive ? "On" : "Off")
-
-                Button {
-                    if model.isSupporter { model.saveAudio() } else { model.showingSupporter = true }
-                } label: {
-                    Label(model.isSupporter ? "Save Audio" : "Save Audio, for Supporters",
-                          systemImage: "square.and.arrow.down")
-                }
-                .labelStyle(.iconOnly)
-                .overlay(alignment: .topTrailing) {
-                    if !model.isSupporter {
-                        Image(systemName: "lock.fill")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(.secondary)
-                            .padding(5)
-                            .allowsHitTesting(false)
-                    }
-                }
-                .buttonStyle(.bordered)
-                .disabled(!model.hasReadingText || model.exporter.isWorking)
-            }
+        }
     }
 
-    /// Tortoise, slider, hare and the speed.
-    private var speedRow: some View {
-            HStack(spacing: 10) {
-                Image(systemName: "tortoise")
-                    .foregroundStyle(.secondary)
-                Slider(value: $model.speed, in: ReaderModel.speedRange, step: 0.1)
-                    .accessibilityLabel("Speed")
-                    .accessibilityValue(String(format: "%.1f times", model.speed))
-                Image(systemName: "hare")
-                    .foregroundStyle(.secondary)
-                Text(String(format: "%.1f×", model.speed))
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .fixedSize()
-                    .frame(minWidth: 40, alignment: .trailing)
-                    .accessibilityHidden(true)
-            }
-    }
-
-    /// 1, 2 and 3. All three labels share one size: smaller together on narrow phones.
-    private func aiRow(_ font: Font) -> some View {
-        EqualWidthRow(spacing: 8) {
+    /// 1, 2 and 3 ask Claude (Settings explains them).
+    private var aiKeys: some View {
+        KeyTray {
             ForEach(AIPreset.allCases) { preset in
-                Button { model.press(preset) } label: {
-                    HStack(spacing: 4) {
-                        if model.aiWorking == preset {
-                            ProgressView().controlSize(.small)
-                        } else {
-                            Image(systemName: preset.systemImage)
-                        }
-                        Text(preset.shortTitle)
-                            .lineLimit(1)
-                    }
-                    .font(font)
-                    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-                    .frame(maxWidth: .infinity)
+                TrayKey(number: preset.number, locked: !model.isSupporter,
+                        working: model.aiWorking == preset,
+                        label: model.isSupporter ? "\(preset.number), \(preset.title)" : "\(preset.number), \(preset.title), for Supporters") {
+                    model.press(preset)
                 }
-                .overlay(alignment: .topTrailing) {
-                    if !model.isSupporter {
-                        Image(systemName: "lock.fill")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(.secondary)
-                            .padding(5)
-                            .allowsHitTesting(false)
-                    }
-                }
-                .buttonStyle(.bordered)
-                .disabled(!model.hasText || model.aiWorking != nil)
-                .accessibilityLabel(model.isSupporter ? "\(preset.number), \(preset.title)" : "\(preset.number), \(preset.title), for Supporters")
+                .disabled(model.aiWorking != nil && model.aiWorking != preset)
             }
         }
     }
-}
 
-/// Buttons side by side, all as wide as the widest one needs, so ViewThatFits
-/// can tell when a label would be cut off.
-struct EqualWidthRow: Layout {
-    var spacing: CGFloat = 8
-
-    private func widest(_ subviews: Subviews) -> CGSize {
-        subviews.reduce(.zero) { size, view in
-            let ideal = view.sizeThatFits(.unspecified)
-            return CGSize(width: max(size.width, ideal.width), height: max(size.height, ideal.height))
-        }
-    }
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        guard !subviews.isEmpty else { return .zero }
-        let gaps = spacing * CGFloat(subviews.count - 1)
-        let cell = widest(subviews)
-        let needed = cell.width * CGFloat(subviews.count) + gaps
-        return CGSize(width: max(needed, proposal.width ?? needed), height: cell.height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        guard !subviews.isEmpty else { return }
-        let width = (bounds.width - spacing * CGFloat(subviews.count - 1)) / CGFloat(subviews.count)
-        let height = widest(subviews).height
-        for (index, view) in subviews.enumerated() {
-            view.place(at: CGPoint(x: bounds.minX + CGFloat(index) * (width + spacing), y: bounds.minY),
-                       proposal: ProposedViewSize(width: width, height: height))
-        }
+    private var lockBadge: some View {
+        Image(systemName: "lock.fill")
+            .font(.system(size: 9, weight: .bold))
+            .foregroundStyle(Color(white: 0.4))
+            .padding(5)
+            .allowsHitTesting(false)
     }
 }
 
-extension AIPreset {
-    /// Fits three across an iPhone.
-    var shortTitle: String {
-        switch self {
-        case .summary: "Summary"
-        case .simple: "Simply"
-        case .learn: "Learn"
+/// The Share key: the text being read (or Claude's answer), to Messages, Mail,
+/// Notes and the rest, set into a key cap like the others.
+struct ShareKey: View {
+    let text: String
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        ShareLink(item: text) {
+            ZStack {
+                KeyCap(down: false)
+                Image(systemName: "square.and.arrow.up")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(Color(white: 0.22))
+                    .opacity(isEnabled ? 1 : 0.3)
+                    .offset(y: -1)
+            }
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .simultaneousGesture(TapGesture().onEnded { KeyClick.shared.play(down: true) })
+        .frame(maxWidth: .infinity, minHeight: 50, maxHeight: 50)
+        .accessibilityLabel("Share the text")
     }
 }
 

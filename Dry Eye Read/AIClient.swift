@@ -44,6 +44,15 @@ enum AIPreset: String, CaseIterable, Identifiable {
     }
 
     var systemImage: String { "\(number).circle.fill" }
+
+    /// What the key does, in Settings.
+    var explanation: String {
+        switch self {
+        case .summary: "Makes your text short and reads you the main points."
+        case .simple: "Explains your text in plain, simple words, as if to a 10-year-old."
+        case .learn: "Helps you learn from it: what it means, a little background, and questions to think about."
+        }
+    }
 }
 
 struct AIAnswer: Equatable {

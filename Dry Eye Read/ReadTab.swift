@@ -4,7 +4,7 @@
 //
 //  Tab 3: reading with your eyes, no sound at all. Big, comfortable text, as
 //  in the original Dry Eye Read: paste or type, then make it as large as you
-//  like (slider or pinch). An optional reading line keeps your place.
+//  like (turn the knob, or pinch). An optional reading line keeps your place.
 //
 
 import SwiftUI
@@ -15,6 +15,7 @@ struct ReadTab: View {
     @State private var pinchStart: Double?
     @FocusState private var editing: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let style = model.style
@@ -46,7 +47,7 @@ struct ReadTab: View {
                     sizeBar
                         .frame(maxWidth: 640)
                         .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
+                        .padding(.vertical, 6)
                         .frame(maxWidth: .infinity)
                         .background(.bar)
                 }
@@ -103,19 +104,26 @@ struct ReadTab: View {
         }
     }
 
+    /// A knob like the Speaker tab's volume, turned for text size, with
+    /// smaller and bigger buttons either side for one step at a time.
     private var sizeBar: some View {
-        HStack(spacing: 14) {
+        let range = ReaderModel.fontSizeRange
+        let span = range.upperBound - range.lowerBound
+        let position = Binding(
+            get: { (model.fontSize - range.lowerBound) / span },
+            set: { model.fontSize = range.lowerBound + ($0 * span / 2).rounded() * 2 }
+        )
+        return HStack(spacing: 28) {
             Button {
-                model.fontSize = max(model.fontSize - 4, ReaderModel.fontSizeRange.lowerBound)
+                model.fontSize = max(model.fontSize - 4, range.lowerBound)
             } label: {
                 Image(systemName: "textformat.size.smaller").frame(width: 36, height: 36)
             }
             .accessibilityLabel("Smaller text")
-            Slider(value: $model.fontSize, in: ReaderModel.fontSizeRange, step: 2)
-                .accessibilityLabel("Text size")
-                .accessibilityValue("\(Int(model.fontSize)) points")
+            VolumeKnob(volume: position, dark: colorScheme == .dark, size: 52, title: "TEXT SIZE",
+                       steps: Int(span / 2)) { _ in "\(Int(model.fontSize)) points" }
             Button {
-                model.fontSize = min(model.fontSize + 4, ReaderModel.fontSizeRange.upperBound)
+                model.fontSize = min(model.fontSize + 4, range.upperBound)
             } label: {
                 Image(systemName: "textformat.size.larger").frame(width: 36, height: 36)
             }

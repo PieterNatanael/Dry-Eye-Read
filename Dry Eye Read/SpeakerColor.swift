@@ -163,6 +163,20 @@ struct SpeakerSurface<S: InsettableShape>: View {
     }
 }
 
+/// Behind the Listen tab's keys: the system bar for Black and White, otherwise
+/// the speaker color.
+struct ControlsBackdrop: View {
+    let color: SpeakerColor
+
+    var body: some View {
+        if color.kind == .original {
+            Rectangle().fill(.bar)
+        } else {
+            SpeakerSurface(color: color, shape: Rectangle(), shade: false)
+        }
+    }
+}
+
 // MARK: - Picker
 
 /// Settings › Appearance: the radio's color. Locked colors open the Supporter

@@ -53,6 +53,28 @@ struct SettingsView: View {
                     .accessibilityElement(children: .combine)
                 }
 
+                Section {
+                    ForEach(AIPreset.allCases) { preset in
+                        Label {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(preset.title).font(.headline)
+                                Text(preset.explanation).foregroundStyle(.secondary)
+                            }
+                        } icon: {
+                            Image(systemName: preset.systemImage)
+                                .font(.title2)
+                                .foregroundStyle(.tint)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                } header: {
+                    Text("The 1, 2 and 3 keys")
+                } footer: {
+                    Text(model.isSupporter
+                         ? "Claude makes these from your text, then reads them to you. It can make mistakes."
+                         : "Claude makes these from your text, then reads them to you. They're for Supporters.")
+                }
+
                 AppearanceSettings()
 
                 SpeakerColorSettings()
