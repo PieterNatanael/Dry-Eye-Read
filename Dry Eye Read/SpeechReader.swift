@@ -63,7 +63,9 @@ final class SpeechReader: NSObject, ObservableObject {
         currentVoiceID = voiceID
         currentSpeed = speed
 
-        let utterance = AVSpeechUtterance(string: remainder)
+        // Raised verse numbers are shown but not said (same length, so the
+        // highlight still lines up).
+        let utterance = AVSpeechUtterance(string: TextTidy.spoken(remainder))
         utterance.rate = Self.rate(forSpeed: speed)
         if let voiceID, let voice = AVSpeechSynthesisVoice(identifier: voiceID) {
             utterance.voice = voice

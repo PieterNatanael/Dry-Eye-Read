@@ -66,6 +66,14 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Toggle("Tidy up pasted text automatically", isOn: $model.autoTidy)
+                } header: {
+                    Text("Pasted text")
+                } footer: {
+                    Text(verbatim: "Removes Bible footnote letters like [a], makes verse numbers small so they aren't read aloud, and turns ChatGPT's ** and # signs into plain text as soon as you paste or share. Off: tap the wand (Tidy Up) when you want it. Original puts back what you pasted.")
+                }
+
+                Section {
                     Button {
                         model.supporterHost = .settings
                     } label: {

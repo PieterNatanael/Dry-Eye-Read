@@ -38,8 +38,16 @@ final class ReaderModel: ObservableObject {
             // from another tab or the Lock Screen): stop, so the words and the
             // highlight don't drift apart.
             if answer == nil && speech.state != .idle { speech.stop() }
+            updateTidyState()
         }
     }
+    /// The text has Bible footnotes or ChatGPT formatting that Tidy Up would clean.
+    @Published private(set) var canTidy = false
+    /// The text as it was before Tidy Up, so Original can put it back. Gone
+    /// once the text changes in any other way.
+    @Published private(set) var untidiedText: String?
+    private var tidiedText: String?
+    private var tidyCheck: Task<Void, Never>?
     private var textSave: Task<Void, Never>?
 
     /// Long texts go to a file: iOS won't keep 4 MB or more in its settings.
@@ -105,6 +113,10 @@ final class ReaderModel: ObservableObject {
     @Published var keySounds: Bool { didSet { defaults.set(keySounds, forKey: "keySounds") } }
     /// The speaker's holes light up and ripple while reading. Off unless chosen.
     @Published var bigLight: Bool { didSet { defaults.set(bigLight, forKey: "bigLight") } }
+    /// Off (the default): pasted text stays as it was until Tidy Up is tapped.
+    /// On: text from Paste, the Share sheet or pasting into the text box is
+    /// tidied right away (TextTidy).
+    @Published var autoTidy: Bool { didSet { defaults.set(autoTidy, forKey: "autoTidy") } }
     /// The tab on screen, kept so the app opens where it was left.
     @Published var tab: Tab { didSet { defaults.set(tab.rawValue, forKey: "tab") } }
 
@@ -121,7 +133,7 @@ final class ReaderModel: ObservableObject {
     private var settingsShare: AnyCancellable?
 
     private func shareSettings() {
-        SharedInbox.saveSettings(.init(voiceID: effectiveVoiceID, speed: speed, fontSize: fontSize))
+        SharedInbox.saveSettings(.init(voiceID: effectiveVoiceID, speed: speed, fontSize: fontSize, autoTidy: autoTidy))
     }
 
     /// Where the Supporter sheet shows: over the tabs, or over a sheet that's
@@ -193,6 +205,7 @@ final class ReaderModel: ObservableObject {
         readingLine = defaults.bool(forKey: "readingLine")
         keySounds = defaults.object(forKey: "keySounds") as? Bool ?? true
         bigLight = defaults.bool(forKey: "bigLight")
+        autoTidy = defaults.bool(forKey: "autoTidy")
         loopEnabled = defaults.bool(forKey: "loopEnabled")
         tab = defaults.string(forKey: "tab").flatMap(Tab.init) ?? .speaker
         isSupporter = SupporterStore.shared.isSupporter
@@ -303,7 +316,7 @@ final class ReaderModel: ObservableObject {
         inputLog.notice("read \((newText as NSString).length) chars from \(source, privacy: .public)")
         speech.stop()
         closeAnswer()
-        text = newText
+        setPastedText(newText)
         read(from: 0)
     }
 
@@ -312,7 +325,59 @@ final class ReaderModel: ObservableObject {
         guard !newText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         speech.stop()
         closeAnswer()
-        text = newText
+        setPastedText(newText)
+    }
+
+    // MARK: Tidy Up
+
+    /// The Tidy Up button: cleans up pasted Bible or ChatGPT text (TextTidy).
+    /// Pasted text stays as it was until the person asks (or turns on Auto Tidy).
+    func tidyUpText() {
+        guard answer == nil else { return }
+        let tidied = TextTidy.tidy(text)
+        guard tidied != text else { return }
+        speech.stop()
+        untidiedText = text
+        tidiedText = tidied
+        text = tidied
+    }
+
+    /// Puts back the text as it was before Tidy Up.
+    func showOriginal() {
+        guard answer == nil, let original = untidiedText else { return }
+        speech.stop()
+        untidiedText = nil
+        tidiedText = nil
+        text = original
+    }
+
+    func toggleTidy() {
+        untidiedText == nil ? tidyUpText() : showOriginal()
+    }
+
+    /// New text from outside; tidied first when Auto Tidy is on, and Original
+    /// can still put back what was pasted.
+    private func setPastedText(_ newText: String) {
+        let tidied = autoTidy ? TextTidy.tidy(newText) : newText
+        untidiedText = tidied == newText ? nil : newText
+        tidiedText = tidied == newText ? nil : tidied
+        text = tidied
+        updateTidyState()   // same text again: didSet doesn't run
+    }
+
+    private func updateTidyState() {
+        if let tidiedText, text != tidiedText {
+            self.tidiedText = nil
+            untidiedText = nil
+        }
+        // Checked once typing pauses: a book-length text takes a moment.
+        tidyCheck?.cancel()
+        tidyCheck = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard let self, !Task.isCancelled else { return }
+            let tidyable = TextTidy.tidy(self.text) != self.text
+            if self.canTidy != tidyable { self.canTidy = tidyable }
+        }
     }
 
     func clearText() {

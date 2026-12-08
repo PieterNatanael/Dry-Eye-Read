@@ -39,6 +39,8 @@ enum SharedInbox {
         var voiceID: String?
         var speed: Double
         var fontSize: Double
+        /// The app's Auto Tidy: the sheet tidies shared text too.
+        var autoTidy = false
     }
 
     private static var groupDefaults: UserDefaults? { UserDefaults(suiteName: appGroup) }
@@ -48,13 +50,15 @@ enum SharedInbox {
         defaults.set(settings.voiceID, forKey: "voiceID")
         defaults.set(settings.speed, forKey: "speed")
         defaults.set(settings.fontSize, forKey: "fontSize")
+        defaults.set(settings.autoTidy, forKey: "autoTidy")
     }
 
     static func loadSettings() -> Settings {
         let defaults = groupDefaults
         return Settings(voiceID: defaults?.string(forKey: "voiceID"),
                         speed: defaults?.object(forKey: "speed") as? Double ?? 1.0,
-                        fontSize: defaults?.object(forKey: "fontSize") as? Double ?? 28)
+                        fontSize: defaults?.object(forKey: "fontSize") as? Double ?? 28,
+                        autoTidy: defaults?.bool(forKey: "autoTidy") ?? false)
     }
 
     /// The app's side: returns the text once, then forgets it. Text older than

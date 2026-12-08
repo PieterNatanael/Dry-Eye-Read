@@ -21,7 +21,8 @@ struct ReadTab: View {
         NavigationStack {
             VStack(spacing: 0) {
                 ComfortTextEditor(text: $model.text, style: style, placeholder: "Paste or type text here to read it in big, comfortable letters",
-                                  snapLineAt: model.readingLine && !editing ? ReadingLine.position : nil)
+                                  snapLineAt: model.readingLine && !editing ? ReadingLine.position : nil,
+                                  tidyPastes: model.autoTidy)
                     .focused($editing)
                     .overlay(alignment: .top) {
                         if model.readingLine && model.hasText && !editing {
@@ -69,6 +70,7 @@ struct ReadTab: View {
                         Button("Done") { editing = false }
                             .fontWeight(.semibold)
                     } else {
+                        TidyButton()
                         if model.hasText {
                             Button("Clear", systemImage: "trash") { model.clearText() }
                         }
@@ -144,5 +146,29 @@ private struct ReadingLine: View {
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+/// Tidy Up in the Listen and Read toolbars: shows up only when the text has
+/// Bible footnotes and verse numbers or ChatGPT's ** and # signs. After a tap
+/// it turns into Original, which puts the pasted text back. Hold it for the
+/// Auto Tidy switch.
+struct TidyButton: View {
+    @EnvironmentObject private var model: ReaderModel
+
+    var body: some View {
+        if model.answer == nil, model.untidiedText != nil || model.canTidy {
+            let showingTidied = model.untidiedText != nil
+            Menu {
+                Toggle("Tidy Pasted Text Automatically", isOn: $model.autoTidy)
+            } label: {
+                Label(showingTidied ? "Original" : "Tidy Up",
+                      systemImage: showingTidied ? "arrow.uturn.backward" : "wand.and.stars")
+            } primaryAction: {
+                model.toggleTidy()
+            }
+            .accessibilityHint(showingTidied ? "Puts back the text as you pasted it"
+                                             : "Removes footnote letters and formatting signs")
+        }
     }
 }

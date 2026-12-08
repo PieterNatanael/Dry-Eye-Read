@@ -36,7 +36,7 @@ final class AudioExporter: ObservableObject {
         cancel()
         try? FileManager.default.removeItem(at: url)
 
-        let utterance = AVSpeechUtterance(string: text)
+        let utterance = AVSpeechUtterance(string: TextTidy.spoken(text))
         utterance.rate = SpeechReader.rate(forSpeed: speed)
         if let voiceID, let voice = AVSpeechSynthesisVoice(identifier: voiceID) {
             utterance.voice = voice

@@ -30,7 +30,7 @@ struct ListenTab: View {
                             model.read(from: $0)
                         }
                     } else {
-                        ComfortTextEditor(text: $model.text, style: style)
+                        ComfortTextEditor(text: $model.text, style: style, tidyPastes: model.autoTidy)
                             .focused($editing)
                     }
                 }
@@ -67,6 +67,7 @@ struct ListenTab: View {
                         Button("Done") { editing = false }
                             .fontWeight(.semibold)
                     } else {
+                        TidyButton()
                         if model.hasText {
                             Button("Clear", systemImage: "trash") { model.clearText() }
                         }

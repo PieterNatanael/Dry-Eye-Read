@@ -19,6 +19,7 @@ final class ShareReader: ObservableObject {
     let settings = SharedInbox.loadSettings()
 
     func show(_ text: String?) {
+        let text = settings.autoTidy ? text.map(TextTidy.tidy) : text
         self.text = text
         if let text {
             let ns = text as NSString

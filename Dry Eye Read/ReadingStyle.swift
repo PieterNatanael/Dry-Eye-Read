@@ -196,6 +196,8 @@ struct ComfortTextEditor: UIViewRepresentable {
     /// With the reading line on: where its band is (0...1 of the height), so
     /// scrolling comes to rest with a whole line inside it.
     var snapLineAt: Double? = nil
+    /// Auto Tidy: pasting a block of text into the box tidies it (TextTidy).
+    var tidyPastes = false
 
     func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
 
@@ -231,6 +233,7 @@ struct ComfortTextEditor: UIViewRepresentable {
     func updateUIView(_ textView: UITextView, context: Context) {
         context.coordinator.text = $text
         context.coordinator.snapLineAt = snapLineAt
+        context.coordinator.tidyPastes = tidyPastes
         context.coordinator.bandHeight = style.uiFont.lineHeight + style.lineGap + 8
         if textView.text != text {
             textView.text = text
@@ -261,7 +264,22 @@ struct ComfortTextEditor: UIViewRepresentable {
         var appliedStyle: ReadingStyle?
         var snapLineAt: Double?
         var bandHeight: CGFloat = 0
+        var tidyPastes = false
         init(text: Binding<String>) { self.text = text }
+
+        /// Typing brings a letter at a time; a paste brings a block, which is
+        /// tidied on the way in. Shake to Undo puts it back as pasted.
+        func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText: String) -> Bool {
+            guard tidyPastes, replacementText.count > 20 else { return true }
+            let tidied = TextTidy.tidy(replacementText)
+            guard tidied != replacementText,
+                  let start = textView.position(from: textView.beginningOfDocument, offset: range.location),
+                  let end = textView.position(from: start, offset: range.length),
+                  let textRange = textView.textRange(from: start, to: end) else { return true }
+            textView.replace(textRange, withText: tidied)
+            textViewDidChange(textView)
+            return false
+        }
 
         /// Lets the scroll settle with the nearest line centered in the reading band.
         func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint,
