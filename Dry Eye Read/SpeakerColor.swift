@@ -194,11 +194,12 @@ struct SpeakerColorSettings: View {
             group("Solid", SpeakerColor.all(.solid))
             group("See-through", SpeakerColor.all(.seeThrough))
         } header: {
-            Text("Speaker color")
+            SettingsHeading("Speaker color")
         } footer: {
             Text(model.isSupporter
                  ? "Colors the radio and, with the Match theme, the page."
                  : "Colors the radio and, with the Match theme, the page. Black and White are free; the other colors are for Supporters.")
+                .settingsNote()
         }
     }
 

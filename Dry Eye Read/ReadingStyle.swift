@@ -783,14 +783,15 @@ struct AppearanceSettings: View {
             }
             .padding(.vertical, 6)
         } header: {
-            Text("Reading theme")
+            SettingsHeading("Reading theme")
         } footer: {
             Text(model.isSupporter
                  ? model.effectiveTheme.help
                  : "\(model.effectiveTheme.help). Match, Standard and Soft are free; the other themes are for Supporters.")
+                .settingsNote()
         }
 
-        Section("Text") {
+        Section {
             HStack(spacing: 12) {
                 Image(systemName: "textformat.size.smaller")
                 Slider(value: $model.fontSize, in: ReaderModel.fontSizeRange, step: 2)
@@ -808,6 +809,8 @@ struct AppearanceSettings: View {
             Picker("Letter spacing", selection: $model.letterSpacing) {
                 ForEach(LetterSpacing.allCases) { Text($0.title).tag($0) }
             }
+        } header: {
+            SettingsHeading("Text")
         }
     }
 }
