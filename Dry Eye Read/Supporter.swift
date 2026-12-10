@@ -37,7 +37,8 @@ import StoreKit
 enum SupporterKeys {
     /// Mirror of the live state, written by SupporterStore.
     static let isSupporter = "supporterIsActive"
-    /// Set once (never cleared) when Apple's record shows the app was bought while it was paid.
+    /// Set when Apple's record shows the app was bought while it was paid; cleared only if
+    /// the server's cutoff later shows it wasn't (recheckLifetime).
     static let lifetime = "supporterLifetime"
     /// The end of the last paid month seen, while the plan was set to renew. Lets
     /// a Supporter who is offline past their renewal day stay one (offlineGrace).
@@ -220,12 +221,25 @@ final class SupporterStore: ObservableObject {
         return originalPurchase <= paidUntil
     }
 
+    /// For a saved lifetime: false only when the server gives a firm cutoff and
+    /// the original download came after it. No answer, or no cutoff set, keeps it.
+    nonisolated static func lifetimeStillHolds(_ originalPurchase: Date, paidUntil: Date?) -> Bool {
+        guard let paidUntil else { return true }
+        return originalPurchase <= paidUntil
+    }
+
     /// Reads Apple's signed record of the original download. Only production records count:
     /// sandbox, TestFlight and Xcode builds report a made-up original purchase. Once granted,
-    /// it's saved and never checked again. `refresh` may ask the person to sign in, so it's only
-    /// used from Restore (a tap), never at launch.
+    /// it's saved, so it works offline. A saved lifetime is checked again against the server's
+    /// cutoff (recheckLifetime): until 2026-12-10 the cutoff was a placeholder in the future,
+    /// and people who downloaded the free app after the 2026-12-09 release got it by mistake.
+    /// `refresh` may ask the person to sign in, so it's only used from Restore (a tap), never
+    /// at launch.
     private func checkLifetime(refresh: Bool) async {
-        guard !isLifetime else { return }
+        if isLifetime {
+            await recheckLifetime()
+            return
+        }
         #if DEBUG
         // Development builds have no App Store purchase record (iOS would ask to sign in) and
         // can never qualify anyway. Use -Debug.forceLifetime YES to see the lifetime screen.
@@ -242,6 +256,23 @@ final class SupporterStore: ObservableObject {
         } catch {
             // No record yet (offline, not signed in): try again next time.
         }
+        #endif
+    }
+
+    /// Takes back a saved lifetime that the server's cutoff no longer allows: only
+    /// with a firm cutoff from the server and Apple's verified production record
+    /// of a later first download. Offline, no cutoff, no record: it stays.
+    private func recheckLifetime() async {
+        #if DEBUG
+        // Development builds have no production record (-Debug.forceLifetime is applied later).
+        return
+        #else
+        guard case .verified(let app)? = try? await AppTransaction.shared,
+              app.environment == .production,
+              let cutoff = await paidUntil(),
+              !Self.lifetimeStillHolds(app.originalPurchaseDate, paidUntil: cutoff) else { return }
+        isLifetime = false
+        UserDefaults.standard.removeObject(forKey: SupporterKeys.lifetime)
         #endif
     }
 
