@@ -128,6 +128,7 @@ struct SpeakerTab: View {
                             if showing { model.closeAnswer() } else { model.press(preset) }
                         }
                         .disabled(model.aiWorking != nil && model.aiWorking != preset)
+                        .contextMenu { ClaudeButtonSetupMenuItem(preset: preset) }
                     }
                     if model.answer != nil {
                         TrayKey(systemImage: "arrow.uturn.backward", label: "Back to My Text") {

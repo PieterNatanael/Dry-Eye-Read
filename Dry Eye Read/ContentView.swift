@@ -56,6 +56,16 @@ struct ContentView: View {
             Text("Its voice data may be missing. Choose another voice, or download it again in the iPhone's Settings › Accessibility › Spoken Content › Voices.")
         }
         .sheet(isPresented: $showingVoiceSettings) { SettingsView() }
+        .sheet(item: $model.editingClaudeButton) { preset in
+            NavigationStack {
+                ClaudeButtonEditor(preset: preset)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { model.editingClaudeButton = nil }
+                        }
+                    }
+            }
+        }
         .task { await chooseFirstTab() }
         .onAppear { model.takeSharedText() }
     }

@@ -55,24 +55,31 @@ struct SettingsView: View {
 
                 Section {
                     ForEach(AIPreset.allCases) { preset in
-                        Label {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(preset.title).font(.headline)
-                                Text(preset.explanation).foregroundStyle(.secondary)
+                        NavigationLink {
+                            ClaudeButtonEditor(preset: preset)
+                        } label: {
+                            Label {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(preset.title).font(.headline)
+                                    Text(preset.explanation).foregroundStyle(.secondary).lineLimit(3)
+                                    if let adjustment = (model.claudeButtons[preset] ?? ClaudeButtonSetup()).adjustmentSummary {
+                                        Text(adjustment).font(.footnote).foregroundStyle(.tint)
+                                    }
+                                }
+                            } icon: {
+                                Image(systemName: preset.systemImage)
+                                    .font(.title2)
+                                    .foregroundStyle(.tint)
                             }
-                        } icon: {
-                            Image(systemName: preset.systemImage)
-                                .font(.title2)
-                                .foregroundStyle(.tint)
+                            .accessibilityElement(children: .combine)
                         }
-                        .accessibilityElement(children: .combine)
                     }
                 } header: {
                     Text("The 1, 2 and 3 keys")
                 } footer: {
                     Text(model.isSupporter
-                         ? "Claude makes these from your text, then reads them to you. It can make mistakes."
-                         : "Claude makes these from your text, then reads them to you. They're for Supporters.")
+                         ? "Claude makes these from your text, then reads them to you. It can make mistakes. Tap a key to make it shorter or longer, tell Claude a wish, or make it your own. You can also hold a key."
+                         : "Claude makes these from your text, then reads them to you. They're for Supporters. Tap a key to set it up.")
                 }
 
                 AppearanceSettings()
@@ -140,5 +147,130 @@ struct SettingsView: View {
             }
         }
         .supporterSheet(.settings)
+    }
+}
+
+// MARK: - Setting up the 1, 2 and 3 keys
+
+/// "Set Up Key 1…" when holding a Claude key on the Speaker or Listen tab.
+struct ClaudeButtonSetupMenuItem: View {
+    @EnvironmentObject private var model: ReaderModel
+    let preset: AIPreset
+
+    var body: some View {
+        Button("Set Up Key \(preset.number)…", systemImage: "slider.horizontal.3") {
+            model.editingClaudeButton = preset
+        }
+    }
+}
+
+/// One Claude key, set up the way the person likes: the built-in one with a
+/// length and a wish for Claude, or a key of their own.
+struct ClaudeButtonEditor: View {
+    @EnvironmentObject private var model: ReaderModel
+    let preset: AIPreset
+
+    private var setup: ClaudeButtonSetup { model.claudeButtons[preset] ?? ClaudeButtonSetup() }
+
+    private func binding<Value>(_ path: WritableKeyPath<ClaudeButtonSetup, Value>) -> Binding<Value> {
+        Binding(get: { setup[keyPath: path] },
+                set: { var changed = setup; changed[keyPath: path] = $0; model.claudeButtons[preset] = changed })
+    }
+
+    /// A text binding that stops at the server's limit.
+    private func limited(_ path: WritableKeyPath<ClaudeButtonSetup, String>, _ max: Int) -> Binding<String> {
+        Binding(get: { setup[keyPath: path] },
+                set: { var changed = setup; changed[keyPath: path] = String($0.prefix(max)); model.claudeButtons[preset] = changed })
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                Picker("Key \(preset.number)", selection: binding(\.isCustom)) {
+                    Text(preset.builtInTitle).tag(false)
+                    Text("My own").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+            } footer: {
+                Text(setup.isCustom
+                     ? (setup.usesCustom ? "Claude does what you write below with the text you're reading."
+                                         : "Write what Claude should do with your text. Until then, this key stays \(preset.builtInTitle).")
+                     : preset.builtInExplanation)
+            }
+
+            if setup.isCustom {
+                Section("Name") {
+                    TextField("Name", text: limited(\.name, ClaudeButtonSetup.maxName), prompt: Text("For example: Quiz me"))
+                }
+                Section {
+                    TextField("What Claude should do", text: limited(\.instructions, ClaudeButtonSetup.maxInstructions),
+                              prompt: Text("For example: Ask me three questions to check I understood it."), axis: .vertical)
+                        .lineLimit(4...10)
+                } header: {
+                    Text("What Claude should do with the text")
+                } footer: {
+                    counter(setup.instructions, ClaudeButtonSetup.maxInstructions)
+                }
+                Section("Start from an example") {
+                    ForEach(ClaudeButtonSetup.examples) { example in
+                        Button {
+                            var changed = setup
+                            changed.name = example.name
+                            changed.instructions = example.instructions
+                            model.claudeButtons[preset] = changed
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(example.name).foregroundStyle(.primary)
+                                Text(example.instructions).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                            }
+                        }
+                    }
+                }
+            } else {
+                Section {
+                    TextField("Also tell Claude", text: limited(\.note, ClaudeButtonSetup.maxNote),
+                              prompt: Text("For example: focus on dates and amounts"), axis: .vertical)
+                        .lineLimit(2...5)
+                } header: {
+                    Text("Also tell Claude")
+                } footer: {
+                    counter(setup.note, ClaudeButtonSetup.maxNote,
+                            otherwise: "A short wish for this key. Claude still answers in plain sentences, made for listening.")
+                }
+            }
+
+            Section("Length") {
+                Picker("Length", selection: binding(\.length)) {
+                    ForEach(ClaudeButtonSetup.Length.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+            }
+
+            if setup.isAdjusted {
+                Section {
+                    Button("Reset to \(preset.builtInTitle)", role: .destructive) {
+                        model.claudeButtons[preset] = ClaudeButtonSetup()
+                    }
+                }
+            }
+
+            if !model.isSupporter {
+                Section {
+                    Button("The Claude keys are for Supporters") { model.supporterHost = .settings }
+                } footer: {
+                    Text("You can set them up now; they work once you're a Supporter.")
+                }
+            }
+        }
+        .navigationTitle("Key \(preset.number)")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// Characters used, once the text gets near its limit.
+    private func counter(_ text: String, _ max: Int, otherwise: String = "") -> Text {
+        text.count > max * 3 / 4 ? Text("\(text.count) of \(max) characters") : Text(otherwise)
     }
 }

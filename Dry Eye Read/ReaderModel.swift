@@ -180,6 +180,17 @@ final class ReaderModel: ObservableObject {
     @Published var aiError: AIError?
     private var aiTask: Task<Void, Never>?
 
+    /// Settings › the 1, 2 and 3 keys: how each is set up. Saved as it changes;
+    /// the keys and requests read it (AIPreset.setup).
+    @Published var claudeButtons: [AIPreset: ClaudeButtonSetup] =
+        Dictionary(uniqueKeysWithValues: AIPreset.allCases.map { ($0, ClaudeButtonSetup.load($0)) }) {
+        didSet {
+            for (preset, setup) in claudeButtons where oldValue[preset] != setup { setup.save(for: preset) }
+        }
+    }
+    /// The key being set up from a long press on 1, 2 or 3 (a sheet over the tabs).
+    @Published var editingClaudeButton: AIPreset?
+
     /// What Play, Loop and Save Audio use: Claude's answer while one is shown, otherwise the text.
     var readingText: String { answer?.text ?? text }
 

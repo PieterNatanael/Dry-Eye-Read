@@ -112,6 +112,7 @@ struct ListenTab: View {
     /// Settings, the Supporter screen, Save as Audio or the voice alert is up.
     private var somethingOnTop: Bool {
         showingSettings || model.showingSupporter || model.exporter.state != .idle || speech.voiceFailed
+            || model.editingClaudeButton != nil
     }
 
     /// Brings the keys and bars back; while reading they go again later.
@@ -177,6 +178,7 @@ struct ListenTab: View {
                     model.press(preset)
                 }
                 .disabled(model.aiWorking != nil && model.aiWorking != preset)
+                .contextMenu { ClaudeButtonSetupMenuItem(preset: preset) }
             }
         }
     }
