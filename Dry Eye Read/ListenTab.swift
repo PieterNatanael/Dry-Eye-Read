@@ -57,7 +57,7 @@ struct ListenTab: View {
                         .padding(.horizontal, 16)
                         .padding(.vertical, verticalSizeClass == .compact ? 8 : 12)
                         .frame(maxWidth: .infinity)
-                        .background { ControlsBackdrop(color: model.effectiveSpeakerColor) }
+                        .background { ControlsBackdrop(color: model.effectiveSpeakerColor).ignoresSafeArea(edges: .bottom) }
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
@@ -65,7 +65,8 @@ struct ListenTab: View {
             // the wait, so they never slide away under a finger. Not over the
             // Paste key: iOS ignores taps on Apple's Paste button when another
             // gesture covers it, so wakeTap sits on the text and each other key.
-            .toolbar(controlsHidden ? .hidden : .automatic, for: .navigationBar, .tabBar)
+            .toolbar(controlsHidden ? .hidden : .automatic, for: .navigationBar)
+            .toolbar(.hidden, for: .tabBar)     // TabSwitch, under the keys, instead
             .task(id: HideTimer(speaking: speech.state == .speaking, wake: wakeCount)) { await hideControlsSoon() }
             .onChange(of: speech.state) { _, state in
                 if state != .speaking { showControls() }
@@ -136,15 +137,19 @@ struct ListenTab: View {
     @ViewBuilder
     private var controls: some View {
         if verticalSizeClass == .compact {
-            // iPhone on its side: one row, so the text keeps most of the screen.
-            HStack(spacing: 10) {
-                playbackKeys
-                aiKeys
+            // iPhone on its side: one row of keys, so the text keeps most of the screen.
+            VStack(spacing: 8) {
+                HStack(spacing: 10) {
+                    playbackKeys
+                    aiKeys
+                }
+                TabSwitch()
             }
         } else {
             VStack(spacing: 10) {
                 playbackKeys
                 aiKeys
+                TabSwitch()
             }
         }
     }

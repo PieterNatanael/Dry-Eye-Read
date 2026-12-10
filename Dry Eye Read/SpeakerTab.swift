@@ -6,7 +6,8 @@
 //  pause; keys for Paste, Play, Stop and Loop; 1, 2 and 3 ask Claude; two
 //  knobs beside the speaker set the volume and the speed. An amber
 //  display above the keys, as on the Mac, says what's happening and names a
-//  key as you press it. The name sits at the bottom. On iPad the text sits
+//  key as you press it. Under the keys, the switch to the other tabs, then
+//  the name. On iPad the text sits
 //  next to it.
 //
 
@@ -62,6 +63,7 @@ struct SpeakerTab: View {
             }
         }
         .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
+        .toolbar(.hidden, for: .tabBar)     // TabSwitch, in the radio, instead
         .onChange(of: speech.spokenRange?.location) { lastWord = .now }
         .environment(\.keyPressReport) { keyPressed($0) }
         .onChange(of: model.volume) { name(.volume, for: 1.5) }
@@ -171,6 +173,8 @@ struct SpeakerTab: View {
                     }
                 }
                 .animation(.easeInOut(duration: 0.2), value: model.answer != nil)
+                TabSwitch()
+                    .padding(.top, 4)
                 EtchedName(dark: dark)
                     .minimumScaleFactor(0.6)
                     .padding(.top, 4)

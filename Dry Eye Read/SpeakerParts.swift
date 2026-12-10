@@ -625,3 +625,98 @@ struct SpeakerDisplay: View {
         .accessibilityAddTraits(.updatesFrequently)
     }
 }
+
+// MARK: - Tab switch
+
+/// The thin switch that moves between Speaker, Listen and Read, in place of
+/// the system's tab bar. It's made like the key trays above it: a dark,
+/// sunken groove with a light key cap that slides along it, so it reads as
+/// one more row of the radio's keys. Each tab puts it under its own keys;
+/// when the tab changes, the cap slides over from the tab you came from.
+struct TabSwitch: View {
+    @EnvironmentObject private var model: ReaderModel
+    @ScaledMetric(relativeTo: .subheadline) private var height: CGFloat = 40
+    /// Where the cap is drawn; nil until this tab's switch appears, so it
+    /// starts at the tab you came from and slides here.
+    @State private var shownTab: ReaderModel.Tab?
+    /// The tab whose switch was last on screen.
+    @MainActor private static var lastShown: ReaderModel.Tab?
+
+    private static let tabs: [(tab: ReaderModel.Tab, title: String)] = [
+        (.speaker, "Speaker"), (.listen, "Listen"), (.read, "Read"),
+    ]
+
+    private var capIndex: Int {
+        let tab = shownTab ?? Self.lastShown ?? model.tab
+        return Self.tabs.firstIndex { $0.tab == tab } ?? 0
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            let width = (geometry.size.width - 8) / CGFloat(Self.tabs.count)
+            ZStack(alignment: .leading) {
+                // The groove, sunk into the panel like the key trays.
+                RoundedRectangle(cornerRadius: 9)
+                    .fill(Color(white: 0.09).shadow(.inner(color: .black.opacity(0.7), radius: 3, y: 2)))
+                    .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Color.white.opacity(0.12)))
+
+                // The cap: a raised key, the same as the tray keys.
+                KeyCap(down: false)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(Color(white: 0.45)).offset(y: 2))
+                    .shadow(color: .black.opacity(0.35), radius: 2, y: 2)
+                    .frame(width: width)
+                    .padding(4)
+                    .offset(x: width * CGFloat(capIndex))
+                    .allowsHitTesting(false)
+
+                HStack(spacing: 0) {
+                    ForEach(Self.tabs, id: \.tab) { item in
+                        segment(item.tab, title: item.title, on: Self.tabs[capIndex].tab == item.tab)
+                    }
+                }
+                .padding(4)
+            }
+        }
+        // Grows with the text size up to a point, like the Read tab's Paste
+        // button: at the accessibility sizes it would crowd out the keys.
+        .frame(height: min(height, 54))
+        .frame(maxWidth: 400)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .onAppear {
+            withAnimation(.spring(duration: 0.3, bounce: 0.15)) { shownTab = model.tab }
+            Self.lastShown = model.tab
+        }
+        .onDisappear { shownTab = nil }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Tabs")
+    }
+
+    private func segment(_ tab: ReaderModel.Tab, title: String, on: Bool) -> some View {
+        Button {
+            guard model.tab != tab else { return }
+            Self.lastShown = model.tab
+            model.tab = tab
+        } label: {
+            Text(title)
+                .font(.system(.subheadline, design: .rounded, weight: .semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .foregroundStyle(on ? Color(white: 0.2) : Color(white: 0.62))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .animation(.easeOut(duration: 0.15), value: on)
+        }
+        .buttonStyle(SegmentStyle())
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(model.tab == tab ? .isSelected : [])
+        .accessibilityHint(model.tab == tab ? "" : "Switches to the \(title) tab")
+    }
+
+    /// Clicks like the tray keys when a finger goes down and comes up.
+    private struct SegmentStyle: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .onChange(of: configuration.isPressed) { KeyClick.shared.play(down: configuration.isPressed) }
+        }
+    }
+}

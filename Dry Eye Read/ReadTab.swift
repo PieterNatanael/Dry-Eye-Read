@@ -44,15 +44,20 @@ struct ReadTab: View {
 
                 if !editing {
                     Divider()
-                    sizeBar
+                    VStack(spacing: 6) {
+                        sizeBar
+                        TabSwitch()
+                    }
                         .frame(maxWidth: 640)
                         .padding(.horizontal, 16)
-                        .padding(.vertical, 6)
+                        .padding(.top, 6)
+                        .padding(.bottom, 10)
                         .frame(maxWidth: .infinity)
-                        .background { ControlsBackdrop(color: model.effectiveSpeakerColor) }
+                        .background { ControlsBackdrop(color: model.effectiveSpeakerColor).ignoresSafeArea(edges: .bottom) }
                 }
             }
             .background(style.backgroundColor)
+            .toolbar(.hidden, for: .tabBar)     // TabSwitch, under the size knob, instead
             .navigationTitle("Read")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
