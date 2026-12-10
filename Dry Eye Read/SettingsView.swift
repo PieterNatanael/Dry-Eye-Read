@@ -2,8 +2,8 @@
 //  SettingsView.swift
 //  Just Tell Me
 //
-//  Language, voice, looks, the speaker's sounds and light, Supporter, and how
-//  to read from other apps.
+//  Supporter (first), language, voice, looks, the speaker's sounds and light,
+//  and how to read from other apps.
 //
 
 import SwiftUI
@@ -32,6 +32,17 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                // First, so it's the first thing people see in Settings.
+                Section {
+                    Button {
+                        model.supporterHost = .settings
+                    } label: {
+                        Label(store.isSupporter ? "Supporter ♥" : "Become a Supporter", systemImage: "heart.fill")
+                    }
+                } footer: {
+                    Text("Reading aloud, big text and Soft mode are free for everyone, always.")
+                }
+
                 Section("Voice") {
                     Picker("Language", selection: $model.language) {
                         ForEach(model.languages, id: \.self) { code in
@@ -102,16 +113,6 @@ struct SettingsView: View {
                     Text("Pasted text")
                 } footer: {
                     Text(verbatim: "Removes Bible footnote letters like [a], makes verse numbers small so they aren't read aloud, and turns ChatGPT's ** and # signs into plain text as soon as you paste or share. Off: tap the wand (Tidy Up) when you want it. Original puts back what you pasted.")
-                }
-
-                Section {
-                    Button {
-                        model.supporterHost = .settings
-                    } label: {
-                        Label(store.isSupporter ? "Supporter ♥" : "Become a Supporter", systemImage: "heart.fill")
-                    }
-                } footer: {
-                    Text("Reading aloud, big text and Soft mode are free for everyone, always.")
                 }
 
                 Section("Read from any app") {
