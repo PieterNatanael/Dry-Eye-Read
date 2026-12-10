@@ -57,7 +57,7 @@ struct ListenTab: View {
                         .padding(.horizontal, 16)
                         .padding(.vertical, verticalSizeClass == .compact ? 8 : 12)
                         .frame(maxWidth: .infinity)
-                        .background { ControlsBackdrop(color: model.effectiveSpeakerColor).ignoresSafeArea(edges: .bottom) }
+                        .background { ControlsBackdrop(color: model.effectiveSpeakerColor).ignoresSafeArea(edges: [.bottom, .horizontal]) }
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }

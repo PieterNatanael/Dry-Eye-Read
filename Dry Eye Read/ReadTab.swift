@@ -16,6 +16,7 @@ struct ReadTab: View {
     @FocusState private var editing: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     var body: some View {
         let style = model.style
@@ -44,16 +45,13 @@ struct ReadTab: View {
 
                 if !editing {
                     Divider()
-                    VStack(spacing: 6) {
-                        sizeBar
-                        TabSwitch()
-                    }
-                        .frame(maxWidth: 640)
+                    controls
+                        .frame(maxWidth: verticalSizeClass == .compact ? 900 : 640)
                         .padding(.horizontal, 16)
                         .padding(.top, 6)
                         .padding(.bottom, 10)
                         .frame(maxWidth: .infinity)
-                        .background { ControlsBackdrop(color: model.effectiveSpeakerColor).ignoresSafeArea(edges: .bottom) }
+                        .background { ControlsBackdrop(color: model.effectiveSpeakerColor).ignoresSafeArea(edges: [.bottom, .horizontal]) }
                 }
             }
             .background(style.backgroundColor)
@@ -107,6 +105,24 @@ struct ReadTab: View {
                 .supporterSheet(.looks)
                 // At the accessibility text sizes half a screen shows one row: open it full.
                 .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.medium, .large])
+            }
+        }
+    }
+
+    /// The knobs over the tab switch; an iPhone on its side puts them in one
+    /// row, so the text keeps most of the screen.
+    @ViewBuilder
+    private var controls: some View {
+        if verticalSizeClass == .compact {
+            HStack(spacing: 24) {
+                sizeBar
+                TabSwitch()
+                    .frame(maxWidth: 340)
+            }
+        } else {
+            VStack(spacing: 6) {
+                sizeBar
+                TabSwitch()
             }
         }
     }
