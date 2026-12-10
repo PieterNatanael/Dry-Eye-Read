@@ -274,7 +274,17 @@ final class ReaderModel: ObservableObject {
         loopEnabled = defaults.bool(forKey: "loopEnabled")
         tab = defaults.string(forKey: "tab").flatMap(Tab.init) ?? .speaker
         isSupporter = SupporterStore.shared.isSupporter
-        speed = Self.clamped(defaults.object(forKey: "speed") as? Double, to: Self.speedRange, default: 1.0)
+        var savedSpeed = Self.clamped(defaults.object(forKey: "speed") as? Double, to: Self.speedRange, default: 1.0)
+        if !defaults.bool(forKey: "speedIsMeasured") {
+            // Speeds saved before the knob was measured meant rate = 0.5 × speed,
+            // which reads much faster than it says (1.6 was really 2.8×). Keep
+            // how fast it really sounded, within what the knob now offers.
+            let real = SpeechReader.speed(forRate: Float(savedSpeed) * 0.5)
+            savedSpeed = Self.clamped((real * 10).rounded() / 10, to: Self.speedRange, default: 1.0)
+            defaults.set(savedSpeed, forKey: "speed")
+            defaults.set(true, forKey: "speedIsMeasured")
+        }
+        speed = savedSpeed
         let allLanguages = SpeechReader.availableLanguages()
         let savedLanguage = defaults.string(forKey: "language")
         language = savedLanguage.flatMap { allLanguages.contains($0) ? $0 : nil } ?? SpeechReader.defaultLanguage()

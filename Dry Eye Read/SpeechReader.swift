@@ -181,10 +181,37 @@ final class SpeechReader: NSObject, ObservableObject {
         }
     }
 
-    /// Maps a user-facing speed (0.5×–2×) to AVSpeechUtterance's 0–1 rate.
+    /// How fast speech really is at each AVSpeechUtterance rate, measured
+    /// (Samantha reading the same passage; other voices are close). The rate
+    /// scale isn't a straight line: 0.5 is normal, 0.7 is already twice as fast.
+    /// The engine changes speed in small steps, so a label can be a few percent off.
+    private static let measured: [(rate: Float, speed: Double)] = [
+        (0.00, 0.50), (0.05, 0.56), (0.10, 0.59), (0.15, 0.67), (0.20, 0.71), (0.25, 0.77),
+        (0.35, 0.83), (0.40, 0.91), (0.50, 1.00), (0.55, 1.29), (0.60, 1.59), (0.65, 1.83),
+        (0.70, 2.11), (0.75, 2.49), (0.80, 2.81), (0.85, 3.13), (1.00, 4.04),
+    ]
+
+    /// The rate that really reads at `speed` times normal (2× is twice as fast).
     static func rate(forSpeed speed: Double) -> Float {
-        let rate = AVSpeechUtteranceDefaultSpeechRate * Float(speed)
-        return min(max(rate, AVSpeechUtteranceMinimumSpeechRate), AVSpeechUtteranceMaximumSpeechRate)
+        let table = measured
+        guard speed > table[0].speed else { return table[0].rate }
+        for (low, high) in zip(table, table.dropFirst()) where speed <= high.speed {
+            let t = (speed - low.speed) / (high.speed - low.speed)
+            return low.rate + Float(t) * (high.rate - low.rate)
+        }
+        return table[table.count - 1].rate
+    }
+
+    /// How fast a rate really reads, for carrying over speeds saved before the
+    /// knob was measured (it used to set rate = 0.5 × speed).
+    static func speed(forRate rate: Float) -> Double {
+        let table = measured
+        guard rate > table[0].rate else { return table[0].speed }
+        for (low, high) in zip(table, table.dropFirst()) where rate <= high.rate {
+            let t = Double((rate - low.rate) / (high.rate - low.rate))
+            return low.speed + t * (high.speed - low.speed)
+        }
+        return table[table.count - 1].speed
     }
 
     // MARK: Voices
