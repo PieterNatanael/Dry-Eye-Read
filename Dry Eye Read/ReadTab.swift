@@ -137,8 +137,7 @@ struct ReadTab: View {
             set: { model.fontSize = range.lowerBound + ($0 * span / 2).rounded() * 2 }
         )
         return VolumeKnob(volume: position, dark: dark, size: 52, title: "TEXT SIZE",
-                          steps: Int(span / 2), spoken: { _ in "\(Int(model.fontSize)) points" },
-                          reading: "\(Int(model.fontSize)) pt")
+                          steps: Int(span / 2), spoken: { _ in "\(Int(model.fontSize)) points" })
     }
 
     /// Normal, Relaxed, Extra: the same setting as in Text and Colors.
@@ -151,8 +150,7 @@ struct ReadTab: View {
         )
         return VolumeKnob(volume: position, dark: dark, size: 44, title: "SPACING",
                           steps: options.count - 1, markedStep: -1,
-                          spoken: { _ in "\(model.lineSpacing.title) line spacing" },
-                          reading: model.lineSpacing.title.lowercased())
+                          spoken: { _ in "\(model.lineSpacing.title) line spacing" })
     }
 
     /// The reading themes. Without Supporter it only clicks through the free
@@ -167,8 +165,7 @@ struct ReadTab: View {
         )
         return VolumeKnob(volume: position, dark: dark, size: 44, title: "PAGE",
                           steps: options.count - 1, markedStep: -1,
-                          spoken: { _ in "\(current.title) page" },
-                          reading: current.title.lowercased())
+                          spoken: { _ in "\(current.title) page" })
     }
 }
 

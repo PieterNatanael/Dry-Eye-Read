@@ -417,9 +417,6 @@ struct VolumeKnob: View {
     /// The step drawn as the long mark: the top for volume, 1.0× for speed.
     var markedStep: Int?
     var spoken: (Double) -> String = { "\(Int(($0 * 100).rounded())) percent" }
-    /// What it's set to, in small letters under the title (the Read tab's
-    /// SPACING "relaxed", PAGE "soft"); nil for none.
-    var reading: String? = nil
 
     static let steps = 20                       // 0…100% in 5% steps; also the ticks' pitches
 
@@ -464,13 +461,6 @@ struct VolumeKnob: View {
                 .font(.system(size: 10, weight: .semibold).monospacedDigit())
                 .tracking(1.5)
                 .foregroundStyle(dark ? Color.white.opacity(0.55) : Color.black.opacity(0.5))
-            if let reading {
-                Text(reading)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(dark ? Color.white.opacity(0.8) : Color.black.opacity(0.7))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title.capitalized)
