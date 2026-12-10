@@ -32,6 +32,7 @@ struct ListenTab: View {
             VStack(spacing: 0) {
                 if let answer = model.answer {
                     AnswerHeader(answer: answer, style: style, copy: model.copyAnswer, close: model.closeAnswer)
+                        .simultaneousGesture(wakeTap)
                     Divider()
                 }
                 Group {
@@ -47,6 +48,7 @@ struct ListenTab: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(style.backgroundColor)
+                .simultaneousGesture(wakeTap)
 
                 if !editing && !controlsHidden {
                     Divider()
@@ -60,8 +62,9 @@ struct ListenTab: View {
                 }
             }
             // Any tap, on the text or on a key, brings the keys back or restarts
-            // the wait, so they never slide away under a finger.
-            .simultaneousGesture(TapGesture().onEnded { showControls() })
+            // the wait, so they never slide away under a finger. Not over the
+            // Paste key: iOS ignores taps on Apple's Paste button when another
+            // gesture covers it, so wakeTap sits on the text and each other key.
             .toolbar(controlsHidden ? .hidden : .automatic, for: .navigationBar, .tabBar)
             .task(id: HideTimer(speaking: speech.state == .speaking, wake: wakeCount)) { await hideControlsSoon() }
             .onChange(of: speech.state) { _, state in
@@ -115,6 +118,11 @@ struct ListenTab: View {
             || model.editingClaudeButton != nil
     }
 
+    /// A tap that wakes the keys, for everything but the Paste key (see body).
+    private var wakeTap: some Gesture {
+        TapGesture().onEnded { showControls() }
+    }
+
     /// Brings the keys and bars back; while reading they go again later.
     private func showControls() {
         if controlsHidden {
@@ -144,27 +152,33 @@ struct ListenTab: View {
     /// Paste, Play, Stop, Loop, Save Audio and Share.
     private var playbackKeys: some View {
         KeyTray {
-            PasteKey { text in model.readNewText(text, from: "paste") }
-            TrayKey(systemImage: speech.state == .speaking ? "pause.fill" : "play.fill",
-                    latched: speech.state == .speaking,
-                    label: speech.state == .speaking ? "Pause" : (speech.state == .paused ? "Resume" : "Play")) {
-                model.playPause()
+            PasteKey { text in
+                showControls()
+                model.readNewText(text, from: "paste")
             }
-            TrayKey(systemImage: "stop.fill", label: "Stop") { model.stop() }
-                .disabled(speech.state == .idle)
-            TrayKey(systemImage: "repeat", latched: model.loopActive,
-                    label: model.isSupporter ? (model.loopEnabled ? "Loop on" : "Loop off") : "Loop, for Supporters") {
-                if model.isSupporter { model.loopEnabled.toggle() } else { model.showingSupporter = true }
+            Group {
+                TrayKey(systemImage: speech.state == .speaking ? "pause.fill" : "play.fill",
+                        latched: speech.state == .speaking,
+                        label: speech.state == .speaking ? "Pause" : (speech.state == .paused ? "Resume" : "Play")) {
+                    model.playPause()
+                }
+                TrayKey(systemImage: "stop.fill", label: "Stop") { model.stop() }
+                    .disabled(speech.state == .idle)
+                TrayKey(systemImage: "repeat", latched: model.loopActive,
+                        label: model.isSupporter ? (model.loopEnabled ? "Loop on" : "Loop off") : "Loop, for Supporters") {
+                    if model.isSupporter { model.loopEnabled.toggle() } else { model.showingSupporter = true }
+                }
+                .overlay(alignment: .topTrailing) { if !model.isSupporter { lockBadge } }
+                TrayKey(systemImage: "square.and.arrow.down",
+                        label: model.isSupporter ? "Save as audio" : "Save as audio, for Supporters") {
+                    if model.isSupporter { model.saveAudio() } else { model.showingSupporter = true }
+                }
+                .overlay(alignment: .topTrailing) { if !model.isSupporter { lockBadge } }
+                .disabled(!model.hasReadingText || model.exporter.isWorking)
+                ShareKey(text: model.readingText)
+                    .disabled(!model.hasReadingText)
             }
-            .overlay(alignment: .topTrailing) { if !model.isSupporter { lockBadge } }
-            TrayKey(systemImage: "square.and.arrow.down",
-                    label: model.isSupporter ? "Save as audio" : "Save as audio, for Supporters") {
-                if model.isSupporter { model.saveAudio() } else { model.showingSupporter = true }
-            }
-            .overlay(alignment: .topTrailing) { if !model.isSupporter { lockBadge } }
-            .disabled(!model.hasReadingText || model.exporter.isWorking)
-            ShareKey(text: model.readingText)
-                .disabled(!model.hasReadingText)
+            .simultaneousGesture(wakeTap)
         }
     }
 
@@ -181,6 +195,7 @@ struct ListenTab: View {
                 .contextMenu { ClaudeButtonSetupMenuItem(preset: preset) }
             }
         }
+        .simultaneousGesture(wakeTap)
     }
 
     private var lockBadge: some View {
