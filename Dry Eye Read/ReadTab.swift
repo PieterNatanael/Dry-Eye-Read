@@ -111,37 +111,64 @@ struct ReadTab: View {
         }
     }
 
-    /// A knob like the Speaker tab's volume, turned for text size, with
-    /// a small and a big A either side, cut in like "JUST TELL ME" on the
-    /// Speaker tab, for bigger steps.
+    /// Three knobs like the Speaker tab's: line spacing, text size in the
+    /// middle (the main one, a little bigger), and the page's colors.
     private var sizeBar: some View {
-        let range = ReaderModel.fontSizeRange
-        let span = range.upperBound - range.lowerBound
         // On Black and White the bar is the system's; otherwise the speaker color.
         // Glass and Ice are mostly see-through, so they look dark in dark mode.
         let color = model.effectiveSpeakerColor
         let dark = color.kind == .original || color.liquid ? colorScheme == .dark : color.isDark
+        return HStack(alignment: .top, spacing: 18) {
+            spacingKnob(dark: dark)
+                .padding(.top, 8)               // the titles line up with the bigger knob's
+                .frame(maxWidth: .infinity)
+            sizeKnob(dark: dark)
+            pageKnob(dark: dark)
+                .padding(.top, 8)
+                .frame(maxWidth: .infinity)
+        }
+    }
+
+    private func sizeKnob(dark: Bool) -> some View {
+        let range = ReaderModel.fontSizeRange
+        let span = range.upperBound - range.lowerBound
         let position = Binding(
             get: { (model.fontSize - range.lowerBound) / span },
             set: { model.fontSize = range.lowerBound + ($0 * span / 2).rounded() * 2 }
         )
-        return HStack(spacing: 28) {
-            Button {
-                model.fontSize = max(model.fontSize - 4, range.lowerBound)
-            } label: {
-                EtchedText(text: "A", size: 17, dark: dark).frame(width: 44, height: 44)
-            }
-            .accessibilityLabel("Smaller text")
-            VolumeKnob(volume: position, dark: dark, size: 52, title: "TEXT SIZE",
-                       steps: Int(span / 2)) { _ in "\(Int(model.fontSize)) points" }
-            Button {
-                model.fontSize = min(model.fontSize + 4, range.upperBound)
-            } label: {
-                EtchedText(text: "A", size: 30, dark: dark).frame(width: 44, height: 44)
-            }
-            .accessibilityLabel("Bigger text")
-        }
-        .buttonStyle(.plain)
+        return VolumeKnob(volume: position, dark: dark, size: 52, title: "TEXT SIZE",
+                          steps: Int(span / 2), spoken: { _ in "\(Int(model.fontSize)) points" },
+                          reading: "\(Int(model.fontSize)) pt")
+    }
+
+    /// Normal, Relaxed, Extra: the same setting as in Text and Colors.
+    private func spacingKnob(dark: Bool) -> some View {
+        let options = LineSpacing.allCases
+        let last = Double(options.count - 1)
+        let position = Binding(
+            get: { Double(options.firstIndex(of: model.lineSpacing) ?? 0) / last },
+            set: { model.lineSpacing = options[Int(($0 * last).rounded())] }
+        )
+        return VolumeKnob(volume: position, dark: dark, size: 44, title: "SPACING",
+                          steps: options.count - 1, markedStep: -1,
+                          spoken: { _ in "\(model.lineSpacing.title) line spacing" },
+                          reading: model.lineSpacing.title.lowercased())
+    }
+
+    /// The reading themes. Without Supporter it only clicks through the free
+    /// ones, so it never lands on a locked page; the rest are in Text and Colors.
+    private func pageKnob(dark: Bool) -> some View {
+        let options = ReadingTheme.allCases.filter { model.isSupporter || $0.isFree }
+        let last = Double(max(options.count - 1, 1))
+        let current = model.effectiveTheme
+        let position = Binding(
+            get: { Double(options.firstIndex(of: current) ?? 0) / last },
+            set: { model.theme = options[Int(($0 * last).rounded())] }
+        )
+        return VolumeKnob(volume: position, dark: dark, size: 44, title: "PAGE",
+                          steps: options.count - 1, markedStep: -1,
+                          spoken: { _ in "\(current.title) page" },
+                          reading: current.title.lowercased())
     }
 }
 
