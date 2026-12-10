@@ -65,10 +65,13 @@ struct SettingsView: View {
                         Text(String(format: "%.1f×", model.speed)).monospacedDigit()
                     }
                     .accessibilityElement(children: .combine)
+                    Toggle("Match the voice to the language", isOn: $model.matchVoiceToLanguage)
                 } header: {
                     SettingsHeading("Voice")
                 } footer: {
-                    Text("When the text is in another language, a voice for that language reads it.")
+                    Text(model.matchVoiceToLanguage
+                         ? "Text and answers in another language are read by a voice for that language."
+                         : "Your voice reads everything, even text and answers in other languages.")
                         .settingsNote()
                 }
 

@@ -172,6 +172,15 @@ final class ReaderModel: ObservableObject {
     /// The voice for what's being read when it's in another language than the
     /// chosen voice; nil when the chosen voice fits.
     @Published private(set) var matchedVoice: AVSpeechSynthesisVoice?
+    /// Settings › Voice: on (the default), text and answers in another language
+    /// get a voice for that language; off, the chosen voice reads everything.
+    @Published var matchVoiceToLanguage: Bool {
+        didSet {
+            defaults.set(matchVoiceToLanguage, forKey: "matchVoiceToLanguage")
+            matchVoice()
+            speech.restartWithNewSettings(voiceID: readingVoiceID, speed: speed)
+        }
+    }
     /// The language matchedVoice was found for (looking voices up is slow).
     private var matchedFor: String?
 
@@ -179,7 +188,7 @@ final class ReaderModel: ObservableObject {
     /// the language the text is written in.
     func matchVoice() {
         let code = answer?.language ?? SpeechReader.detectLanguage(readingText)
-        let wanted = code.flatMap { SpeechReader.sameLanguage($0, language) ? nil : $0 }
+        let wanted = matchVoiceToLanguage ? code.flatMap { SpeechReader.sameLanguage($0, language) ? nil : $0 } : nil
         guard wanted != matchedFor else { return }
         matchedFor = wanted
         matchedVoice = wanted.flatMap(SpeechReader.bestVoice(for:))
@@ -257,6 +266,7 @@ final class ReaderModel: ObservableObject {
         letterSpacing = defaults.string(forKey: "letterSpacing").flatMap(LetterSpacing.init) ?? .normal
         readingLine = defaults.bool(forKey: "readingLine")
         answerLanguage = defaults.string(forKey: "answerLanguage").flatMap { $0.isEmpty ? nil : $0 }
+        matchVoiceToLanguage = defaults.object(forKey: "matchVoiceToLanguage") == nil || defaults.bool(forKey: "matchVoiceToLanguage")
         keySounds = defaults.object(forKey: "keySounds") as? Bool ?? true
         volume = min(max(defaults.object(forKey: "volume") as? Double ?? 1, 0), 1)
         bigLight = defaults.bool(forKey: "bigLight")
