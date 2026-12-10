@@ -414,6 +414,8 @@ struct VolumeKnob: View {
     /// The same knob turns other things too (the Read tab's text size).
     var title = "VOLUME"
     var steps = Self.steps
+    /// The step drawn as the long mark: the top for volume, 1.0× for speed.
+    var markedStep: Int?
     var spoken: (Double) -> String = { "\(Int(($0 * 100).rounded())) percent" }
 
     static let steps = 20                       // 0…100% in 5% steps; also the ticks' pitches
@@ -501,7 +503,7 @@ struct VolumeKnob: View {
         ZStack {
             ForEach(0...steps, id: \.self) { mark in
                 let lit = Double(mark) / Double(steps) <= position + 0.001
-                let isNormal = mark == steps        // the top
+                let isNormal = mark == (markedStep ?? steps)
                 Capsule()
                     .fill(lit ? (dark ? Color.white.opacity(0.85) : Color.black.opacity(0.7))
                               : (dark ? Color.white.opacity(0.18) : Color.black.opacity(0.15)))

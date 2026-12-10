@@ -3,8 +3,8 @@
 //  Just Tell Me
 //
 //  Tab 1: a little radio you work with one thumb. Tap the speaker to play or
-//  pause; keys for Paste, Play, Stop and Loop; 1, 2 and 3 ask Claude; the knob
-//  sets the volume (speed is in Settings and on the Listen tab). An amber
+//  pause; keys for Paste, Play, Stop and Loop; 1, 2 and 3 ask Claude; two
+//  knobs beside the speaker set the volume and the speed. An amber
 //  display above the keys, as on the Mac, says what's happening and names a
 //  key as you press it. The name sits at the bottom. On iPad the text sits
 //  next to it.
@@ -23,7 +23,7 @@ struct SpeakerTab: View {
     @State private var clearNamed: Task<Void, Never>?
 
     enum Named: Equatable {
-        case play, pause, stop, loop, back, ai(AIPreset), volume
+        case play, pause, stop, loop, back, ai(AIPreset), volume, speed
     }
 
     /// The radio's own color (Settings › Speaker color), not the system's light or dark.
@@ -65,13 +65,14 @@ struct SpeakerTab: View {
         .onChange(of: speech.spokenRange?.location) { lastWord = .now }
         .environment(\.keyPressReport) { keyPressed($0) }
         .onChange(of: model.volume) { name(.volume, for: 1.5) }
+        .onChange(of: model.speed) { name(.speed, for: 1.5) }
     }
 
     // MARK: The radio
 
     private func radio(_ style: ReadingStyle, width: CGFloat) -> some View {
         VStack(spacing: 18) {
-            face(style, speakerSize: min(width * 0.58, 250), knobSize: min(64, width * 0.17))
+            face(style, speakerSize: min(width * 0.58, 250), knobSize: min(56, width * 0.15))
 
             CabinetGroove(dark: dark)
                 .padding(.horizontal, 6)
@@ -89,7 +90,7 @@ struct SpeakerTab: View {
         let width = min(size.width - 32, 760)
         let speakerSize = min(size.height - 120, width * 0.28, 220)
         return HStack(alignment: .center, spacing: 20) {
-            face(style, speakerSize: max(speakerSize, 90), knobSize: 56)
+            face(style, speakerSize: max(speakerSize, 90), knobSize: 50)
                 .frame(maxWidth: .infinity)
             keys
                 .frame(maxWidth: .infinity)
@@ -100,12 +101,30 @@ struct SpeakerTab: View {
         .frame(maxWidth: width)
     }
 
-    /// The speaker and the volume knob.
+    /// The speaker, with the volume knob over the speed knob beside it.
     private func face(_ style: ReadingStyle, speakerSize: CGFloat, knobSize: CGFloat) -> some View {
         HStack(alignment: .center, spacing: 8) {
             speaker(style, diameter: speakerSize)
-            VolumeKnob(volume: $model.volume, dark: dark, size: knobSize)
-                .frame(maxWidth: .infinity)
+            VStack(spacing: 10) {
+                VolumeKnob(volume: $model.volume, dark: dark, size: knobSize)
+                speedKnob(size: knobSize)
+            }
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    /// Speed from 0.5× to 2×, in 0.1× steps, with a long mark at 1×.
+    private func speedKnob(size: CGFloat) -> some View {
+        let range = ReaderModel.speedRange
+        let span = range.upperBound - range.lowerBound
+        let steps = Int((span / 0.1).rounded())
+        let position = Binding(
+            get: { (model.speed - range.lowerBound) / span },
+            set: { model.speed = ((range.lowerBound + $0 * span) * 10).rounded() / 10 }
+        )
+        return VolumeKnob(volume: position, dark: dark, size: size, title: "SPEED", steps: steps,
+                          markedStep: Int(((1 - range.lowerBound) / 0.1).rounded())) { _ in
+            String(format: "%.1f times", model.speed)
         }
     }
 
@@ -317,6 +336,9 @@ struct SpeakerTab: View {
             case .volume:
                 return .init(symbol: "speaker.wave.2.fill", title: "Volume  \(Int((model.volume * 100).rounded()))%",
                              detail: "Turn the knob for louder or softer")
+            case .speed:
+                return .init(symbol: "hare.fill", title: String(format: "Speed  %.1f×", model.speed),
+                             detail: "Turn for slower or faster · 1.0× is the long mark")
             }
         }
         let symbol: String, title: String
