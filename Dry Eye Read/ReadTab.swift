@@ -49,7 +49,7 @@ struct ReadTab: View {
                         .padding(.horizontal, 16)
                         .padding(.vertical, 6)
                         .frame(maxWidth: .infinity)
-                        .background(.bar)
+                        .background { ControlsBackdrop(color: model.effectiveSpeakerColor) }
                 }
             }
             .background(style.backgroundColor)
@@ -64,6 +64,8 @@ struct ReadTab: View {
                     }
                     .labelStyle(.titleAndIcon)
                     .buttonBorderShape(.capsule)
+                    .tint(.black)                   // black, with white words
+                    .background(Capsule().strokeBorder(Color.white.opacity(0.35)).padding(-1))  // seen on a dark bar
                     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
@@ -105,10 +107,15 @@ struct ReadTab: View {
     }
 
     /// A knob like the Speaker tab's volume, turned for text size, with
-    /// smaller and bigger buttons either side for one step at a time.
+    /// a small and a big A either side, cut in like "JUST TELL ME" on the
+    /// Speaker tab, for bigger steps.
     private var sizeBar: some View {
         let range = ReaderModel.fontSizeRange
         let span = range.upperBound - range.lowerBound
+        // On Black and White the bar is the system's; otherwise the speaker color.
+        // Glass and Ice are mostly see-through, so they look dark in dark mode.
+        let color = model.effectiveSpeakerColor
+        let dark = color.kind == .original || color.liquid ? colorScheme == .dark : color.isDark
         let position = Binding(
             get: { (model.fontSize - range.lowerBound) / span },
             set: { model.fontSize = range.lowerBound + ($0 * span / 2).rounded() * 2 }
@@ -117,22 +124,19 @@ struct ReadTab: View {
             Button {
                 model.fontSize = max(model.fontSize - 4, range.lowerBound)
             } label: {
-                Image(systemName: "textformat.size.smaller").frame(width: 36, height: 36)
+                EtchedText(text: "A", size: 17, dark: dark).frame(width: 44, height: 44)
             }
             .accessibilityLabel("Smaller text")
-            VolumeKnob(volume: position, dark: colorScheme == .dark, size: 52, title: "TEXT SIZE",
+            VolumeKnob(volume: position, dark: dark, size: 52, title: "TEXT SIZE",
                        steps: Int(span / 2)) { _ in "\(Int(model.fontSize)) points" }
             Button {
                 model.fontSize = min(model.fontSize + 4, range.upperBound)
             } label: {
-                Image(systemName: "textformat.size.larger").frame(width: 36, height: 36)
+                EtchedText(text: "A", size: 30, dark: dark).frame(width: 44, height: 44)
             }
             .accessibilityLabel("Bigger text")
         }
-        .font(.title3)
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.circle)
+        .buttonStyle(.plain)
     }
 }
 

@@ -190,13 +190,24 @@ struct EtchedName: View {
     let dark: Bool
 
     var body: some View {
-        Text("JUST TELL ME")
-            .font(.system(size: 11, weight: .heavy))
+        EtchedText(text: "JUST TELL ME", size: 11, dark: dark)
             .tracking(2.4)
             .lineLimit(1)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Letters cut into the cabinet, as "JUST TELL ME" on the Speaker tab.
+struct EtchedText: View {
+    let text: String
+    var size: CGFloat = 11
+    let dark: Bool
+
+    var body: some View {
+        Text(verbatim: text)
+            .font(.system(size: size, weight: .heavy))
             .foregroundStyle(Color.black.opacity(dark ? 0.75 : 0.26))
             .shadow(color: .white.opacity(dark ? 0.24 : 0.95), radius: 0, x: 0, y: 1)
-            .accessibilityHidden(true)
     }
 }
 

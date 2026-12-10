@@ -6,6 +6,8 @@
 //  the radio's keys below: Paste, Play, Stop, Loop, Save Audio, Share, and 1, 2, 3
 //  for Claude. Speed, language, voice and looks are in Settings (the slider
 //  button), which also explains 1, 2 and 3.
+//  A few seconds into reading, the keys, the top bar and the tab bar slide
+//  away so more of the text shows; a tap anywhere brings them back.
 //
 
 import SwiftUI
@@ -16,6 +18,13 @@ struct ListenTab: View {
     @State private var showingSettings = false
     @FocusState private var editing: Bool
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    /// The keys and bars are away while reading (`hideControlsSoon`).
+    @State private var controlsHidden = false
+    /// Bumped by each tap, to restart the wait before they go again.
+    @State private var wakeCount = 0
+
+    /// How long reading runs before the keys and bars go.
+    private static let hideAfter: Duration = .seconds(4.5)
 
     var body: some View {
         let style = model.style
@@ -27,9 +36,10 @@ struct ListenTab: View {
                 }
                 Group {
                     if model.answer != nil || speech.state != .idle {
-                        ReadAlongText(paragraphs: model.shownParagraphs, spokenRange: speech.spokenRange, style: style) {
-                            model.read(from: $0)
-                        }
+                        // While the keys are away, a tap only brings them back
+                        // (it doesn't jump the reading to the tapped paragraph).
+                        ReadAlongText(paragraphs: model.shownParagraphs, spokenRange: speech.spokenRange, style: style,
+                                      jump: controlsHidden ? nil : { model.read(from: $0) })
                     } else {
                         ComfortTextEditor(text: $model.text, style: style, tidyPastes: model.autoTidy)
                             .focused($editing)
@@ -38,7 +48,7 @@ struct ListenTab: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(style.backgroundColor)
 
-                if !editing {
+                if !editing && !controlsHidden {
                     Divider()
                     controls
                         .frame(maxWidth: 640)       // iPad: not screen-wide keys
@@ -46,8 +56,24 @@ struct ListenTab: View {
                         .padding(.vertical, verticalSizeClass == .compact ? 8 : 12)
                         .frame(maxWidth: .infinity)
                         .background { ControlsBackdrop(color: model.effectiveSpeakerColor) }
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
+            // Any tap, on the text or on a key, brings the keys back or restarts
+            // the wait, so they never slide away under a finger.
+            .simultaneousGesture(TapGesture().onEnded { showControls() })
+            .toolbar(controlsHidden ? .hidden : .automatic, for: .navigationBar, .tabBar)
+            .task(id: HideTimer(speaking: speech.state == .speaking, wake: wakeCount)) { await hideControlsSoon() }
+            .onChange(of: speech.state) { _, state in
+                if state != .speaking { showControls() }
+            }
+            // A sheet or alert over the screen: keep the keys there for after,
+            // and start the wait again once it's gone.
+            .onChange(of: somethingOnTop) { showControls() }
+            .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.voiceOverStatusDidChangeNotification)) { _ in
+                showControls()
+            }
+            .onDisappear { controlsHidden = false }
             .navigationTitle("Listen")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -66,6 +92,34 @@ struct ListenTab: View {
             }
             .sheet(isPresented: $showingSettings) { SettingsView() }
         }
+    }
+
+    private struct HideTimer: Equatable {
+        let speaking: Bool
+        let wake: Int
+    }
+
+    /// While reading, waits a few seconds, then lets the keys and bars go.
+    /// Not with VoiceOver, which needs the keys where they are.
+    private func hideControlsSoon() async {
+        guard speech.state == .speaking, !controlsHidden, !UIAccessibility.isVoiceOverRunning else { return }
+        try? await Task.sleep(for: Self.hideAfter)
+        guard !Task.isCancelled, speech.state == .speaking, model.aiWorking == nil, !somethingOnTop,
+              !UIAccessibility.isVoiceOverRunning else { return }
+        withAnimation(.easeInOut(duration: 0.35)) { controlsHidden = true }
+    }
+
+    /// Settings, the Supporter screen, Save as Audio or the voice alert is up.
+    private var somethingOnTop: Bool {
+        showingSettings || model.showingSupporter || model.exporter.state != .idle || speech.voiceFailed
+    }
+
+    /// Brings the keys and bars back; while reading they go again later.
+    private func showControls() {
+        if controlsHidden {
+            withAnimation(.easeInOut(duration: 0.25)) { controlsHidden = false }
+        }
+        wakeCount += 1
     }
 
     /// The radio's keys, as on the Speaker tab, plus Save Audio and Share.

@@ -15,9 +15,6 @@
 		266DA393A16CB894152744FF /* GetPageText.js in Resources */ = {isa = PBXBuildFile; fileRef = 12E18832C796F61F4A58B628 /* GetPageText.js */; };
 		2975799E44283A3894A72044 /* ReadWithJustTellMe.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 5DE9AA62F3182970ABDA1915 /* ReadWithJustTellMe.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		4A5400000000000000000002 /* ReaderModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A5400000000000000000001 /* ReaderModel.swift */; };
-		4A5400000000000000000032 /* TextTidy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A5400000000000000000031 /* TextTidy.swift */; };
-		4A5400000000000000000035 /* SpeakerColor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A5400000000000000000034 /* SpeakerColor.swift */; };
-		4A5400000000000000000033 /* TextTidy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A5400000000000000000031 /* TextTidy.swift */; };
 		4A5400000000000000000004 /* SpeechReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A5400000000000000000003 /* SpeechReader.swift */; };
 		4A5400000000000000000006 /* AIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A5400000000000000000005 /* AIClient.swift */; };
 		4A5400000000000000000008 /* AudioExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A5400000000000000000007 /* AudioExporter.swift */; };
@@ -30,6 +27,9 @@
 		4A5400000000000000000016 /* ListenTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A5400000000000000000015 /* ListenTab.swift */; };
 		4A5400000000000000000018 /* ReadTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A5400000000000000000017 /* ReadTab.swift */; };
 		4A540000000000000000001A /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A5400000000000000000019 /* SettingsView.swift */; };
+		4A5400000000000000000032 /* TextTidy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A5400000000000000000031 /* TextTidy.swift */; };
+		4A5400000000000000000033 /* TextTidy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A5400000000000000000031 /* TextTidy.swift */; };
+		4A5400000000000000000035 /* SpeakerColor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A5400000000000000000034 /* SpeakerColor.swift */; };
 		50AA6166F960FB14D330ACB7 /* ShareView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1938B0E6B2643D89EC15D7F0 /* ShareView.swift */; };
 		8A8DA4EB973B0F24078113C2 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0E23E0E3442AFDF71C54B56 /* ShareViewController.swift */; };
 		A5B7C439BCBE00A4ADB239B5 /* SpeechReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A5400000000000000000003 /* SpeechReader.swift */; };
@@ -61,7 +61,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		12E18832C796F61F4A58B628 /* GetPageText.js */ = {isa = PBXFileReference; includeInIndex = 1; path = GetPageText.js; sourceTree = "<group>"; };
+		12E18832C796F61F4A58B628 /* GetPageText.js */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.javascript; path = GetPageText.js; sourceTree = "<group>"; };
 		1938B0E6B2643D89EC15D7F0 /* ShareView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShareView.swift; sourceTree = "<group>"; };
 		219CB45E2B2AB0CB00F58FB3 /* Dry Eye Read.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Dry Eye Read.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		219CB4612B2AB0CB00F58FB3 /* Dry_Eye_ReadApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dry_Eye_ReadApp.swift; sourceTree = "<group>"; };
@@ -70,8 +70,6 @@
 		219CB4682B2AB0CE00F58FB3 /* Preview Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Preview Assets.xcassets"; sourceTree = "<group>"; };
 		37D36DA281B70E6B06917CE2 /* ReadWithJustTellMe.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = ReadWithJustTellMe.entitlements; sourceTree = "<group>"; };
 		4A5400000000000000000001 /* ReaderModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderModel.swift; sourceTree = "<group>"; };
-		4A5400000000000000000031 /* TextTidy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextTidy.swift; sourceTree = "<group>"; };
-		4A5400000000000000000034 /* SpeakerColor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeakerColor.swift; sourceTree = "<group>"; };
 		4A5400000000000000000003 /* SpeechReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechReader.swift; sourceTree = "<group>"; };
 		4A5400000000000000000005 /* AIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIClient.swift; sourceTree = "<group>"; };
 		4A5400000000000000000007 /* AudioExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioExporter.swift; sourceTree = "<group>"; };
@@ -85,6 +83,8 @@
 		4A5400000000000000000017 /* ReadTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadTab.swift; sourceTree = "<group>"; };
 		4A5400000000000000000019 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		4A540000000000000000001B /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		4A5400000000000000000031 /* TextTidy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextTidy.swift; sourceTree = "<group>"; };
+		4A5400000000000000000034 /* SpeakerColor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeakerColor.swift; sourceTree = "<group>"; };
 		5DE9AA62F3182970ABDA1915 /* ReadWithJustTellMe.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ReadWithJustTellMe.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		A554653DE137DD14ADBDBCFF /* Dry Eye Read.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = "Dry Eye Read.entitlements"; sourceTree = "<group>"; };
 		B0E23E0E3442AFDF71C54B56 /* ShareViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
@@ -183,7 +183,6 @@
 				37D36DA281B70E6B06917CE2 /* ReadWithJustTellMe.entitlements */,
 				12E18832C796F61F4A58B628 /* GetPageText.js */,
 			);
-			name = ReadWithJustTellMe;
 			path = ReadWithJustTellMe;
 			sourceTree = "<group>";
 		};
@@ -493,7 +492,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = "Dry Eye Read/Dry Eye Read.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 3.1;
 				DEVELOPMENT_ASSET_PATHS = "\"Dry Eye Read/Preview Content\"";
 				DEVELOPMENT_TEAM = L295MT4VTH;
 				ENABLE_PREVIEWS = YES;
@@ -511,7 +510,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 4.0;
+				MARKETING_VERSION = 4.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "PieterNatanael.Dry-Eye-Read";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -527,7 +526,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = "Dry Eye Read/Dry Eye Read.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 3.1;
 				DEVELOPMENT_ASSET_PATHS = "\"Dry Eye Read/Preview Content\"";
 				DEVELOPMENT_TEAM = L295MT4VTH;
 				ENABLE_PREVIEWS = YES;
@@ -545,7 +544,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 4.0;
+				MARKETING_VERSION = 4.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "PieterNatanael.Dry-Eye-Read";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;

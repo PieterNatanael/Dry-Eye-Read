@@ -13,7 +13,8 @@
 //  language, speed, highlighting, Paste & Read, the Share sheet, the speaker,
 //  the Lock Screen player, fonts, spacing.
 //  Supporters get: the quick AI buttons (every tap costs money to run), any
-//  voice (male, female, all of them), Loop, the Warm, Night, High Contrast and
+//  voice (male, female and more: never "every voice on your iPhone", which
+//  sounds like we lock the phone's own voices away), Loop, the Warm, Night, High Contrast and
 //  Yellow on Black themes, and Save as Audio. Never move a free feature behind
 //  the plan.
 //
@@ -38,6 +39,9 @@ enum SupporterKeys {
     static let isSupporter = "supporterIsActive"
     /// Set once (never cleared) when Apple's record shows the app was bought while it was paid.
     static let lifetime = "supporterLifetime"
+    /// The end of the last paid month seen, while the plan was set to renew. Lets
+    /// a Supporter who is offline past their renewal day stay one (offlineGrace).
+    static let renewsUntil = "supporterRenewsUntil"
 }
 
 /// Links Apple requires next to an auto-renewing subscription (App Review guideline 3.1.2).
@@ -102,13 +106,16 @@ final class SupporterStore: ObservableObject {
     /// refunded and revoked transactions are not counted.
     func refreshEntitlements() async {
         var active = false
+        var current: StoreKit.Transaction?
         for await result in StoreKit.Transaction.currentEntitlements {
             guard case .verified(let transaction) = result,
                   transaction.productID == Self.monthlyID,
                   transaction.revocationDate == nil else { continue }
             if let expiry = transaction.expirationDate, expiry <= Date() { continue }
             active = true
+            current = transaction
         }
+        if let current { await rememberRenewal(of: current) }
         hasMonthly = active
         await checkLifetime(refresh: false)
         #if DEBUG
@@ -117,8 +124,39 @@ final class SupporterStore: ObservableObject {
         if UserDefaults.standard.bool(forKey: "Debug.forceSupporter") { active = true }
         if UserDefaults.standard.bool(forKey: "Debug.forceLifetime") { isLifetime = true }
         #endif
-        isSupporter = active || isLifetime
+        isSupporter = active || isLifetime || Self.inOfflineGrace()
         UserDefaults.standard.set(isSupporter, forKey: SupporterKeys.isSupporter)
+    }
+
+    // MARK: Offline grace
+
+    /// How long a Supporter whose plan was set to renew stays one past the last
+    /// paid day the device knows of. Offline, the App Store can't tell the device
+    /// about the renewal, and without this the colors, voices and themes would
+    /// lock on the renewal day until the next time online. Only what's on the
+    /// device is unlocked; the Claude buttons are checked by the server.
+    nonisolated static let offlineGrace: TimeInterval = 7 * 24 * 3600
+
+    /// Notes the paid month's end while the plan is set to renew, or forgets it
+    /// once it's cancelled (no grace then: it ends on its last paid day).
+    private func rememberRenewal(of transaction: StoreKit.Transaction) async {
+        guard let expiry = transaction.expirationDate else { return }
+        var renews = true       // not known (offline): it renewed before, so assume it still does
+        if let status = await transaction.subscriptionStatus,
+           case .verified(let renewal) = status.renewalInfo {
+            renews = renewal.willAutoRenew
+        }
+        if renews {
+            UserDefaults.standard.set(expiry, forKey: SupporterKeys.renewsUntil)
+        } else {
+            UserDefaults.standard.removeObject(forKey: SupporterKeys.renewsUntil)
+        }
+    }
+
+    /// Within a week of the last paid day of a plan that was set to renew.
+    nonisolated static func inOfflineGrace(now: Date = Date()) -> Bool {
+        guard let until = UserDefaults.standard.object(forKey: SupporterKeys.renewsUntil) as? Date else { return false }
+        return now < until.addingTimeInterval(offlineGrace)
     }
 
     /// Signed proof of support for the AI server: the subscription's transaction,
@@ -222,6 +260,10 @@ final class SupporterStore: ObservableObject {
 
     private func handle(_ result: VerificationResult<StoreKit.Transaction>) async {
         if case .verified(let transaction) = result {
+            // Refunded or revoked: no grace.
+            if transaction.productID == Self.monthlyID, transaction.revocationDate != nil {
+                UserDefaults.standard.removeObject(forKey: SupporterKeys.renewsUntil)
+            }
             await transaction.finish()
         }
         await refreshEntitlements()
@@ -332,9 +374,9 @@ struct SupporterView: View {
                 Text(store.isSupporter ? "Thank you ♥" : "Become a Supporter")
                     .font(.title.bold())
                 Text(store.isLifetime
-                     ? "You bought this app when it was a paid download, so you're a Supporter for life. The Claude buttons, every voice, Loop, all themes and audio files are yours, no plan needed."
+                     ? "You bought this app when it was a paid download, so you're a Supporter for life. The Claude buttons, more voices, Loop, all themes and audio files are yours, no plan needed."
                      : store.isSupporter
-                     ? "You're a Supporter. You help Just Tell Me grow, and the Claude buttons, every voice, Loop, all themes and audio files are yours."
+                     ? "You're a Supporter. You help Just Tell Me grow, and the Claude buttons, more voices, Loop, all themes and audio files are yours."
                      : "Reading aloud, big text and Soft mode are free for everyone, always. Supporters help Just Tell Me grow and get more:")
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -345,7 +387,7 @@ struct SupporterView: View {
                     benefit("sparkles", "Ask Claude",
                             "Summary, Explain simply or Help me learn, in one tap")
                     benefit("person.2.wave.2", "Choose your voice",
-                            "Male, female and every voice on your iPhone")
+                            "Male, female and more voices")
                     benefit("repeat", "Loop",
                             "Hear a text again and again, to learn it or let it sink in")
                     benefit("square.and.arrow.down", "Save as audio",

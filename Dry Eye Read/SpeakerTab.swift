@@ -249,10 +249,10 @@ struct PasteKey: View {
             }
             .labelStyle(.iconOnly)
             .buttonBorderShape(.roundedRectangle(radius: 6))
-            .tint(Color(white: 0.86))
-            // Always drawn as in light mode: a gray pill with a white icon. In dark
-            // mode the system did this anyway; in light mode it drew the icon
-            // white on the light key, where it vanished.
+            // A dark pill with a white icon, like the black Paste button on the
+            // Read tab. (A light tint drew the icon white on the light key, where
+            // it vanished once there was something to paste.)
+            .tint(Color(white: 0.22))
             .environment(\.colorScheme, .light)
             // An icon in a fixed-size key: it mustn't grow out of the tray with
             // large text sizes (the other keys' icons don't either).
