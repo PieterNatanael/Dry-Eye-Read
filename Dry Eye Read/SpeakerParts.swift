@@ -243,10 +243,12 @@ struct TrayKey: View {
         self.action = action
     }
 
-    init(number: Int, locked: Bool, working: Bool, label: String, action: @escaping () -> Void) {
+    init(number: Int, locked: Bool, working: Bool, latched: Bool = false, label: String,
+         action: @escaping () -> Void) {
         self.number = number
         self.locked = locked
         self.working = working
+        self.latched = latched
         self.label = label
         self.action = action
     }

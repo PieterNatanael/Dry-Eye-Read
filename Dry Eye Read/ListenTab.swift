@@ -82,7 +82,7 @@ struct ListenTab: View {
                         Button("Done") { editing = false }
                             .fontWeight(.semibold)
                     } else {
-                        TidyButton()
+                        TidyButton(backDuringAnswer: true)
                         if model.hasText {
                             Button("Clear", systemImage: "trash") { model.clearText() }
                         }

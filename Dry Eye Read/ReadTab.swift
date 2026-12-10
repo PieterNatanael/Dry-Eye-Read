@@ -164,18 +164,24 @@ private struct ReadingLine: View {
 /// Tidy Up in the Listen and Read toolbars: shows up only when the text has
 /// Bible footnotes and verse numbers or ChatGPT's ** and # signs. After a tap
 /// it turns into Original, which puts the pasted text back. Hold it for the
-/// Auto Tidy switch.
+/// Auto Tidy switch. On the Listen tab, while Claude's answer is showing, this
+/// spot is Back instead (Tidy has nothing to do then).
 struct TidyButton: View {
     @EnvironmentObject private var model: ReaderModel
+    /// The Listen tab, where Claude's answer shows.
+    var backDuringAnswer = false
 
     var body: some View {
-        if model.answer == nil, model.untidiedText != nil || model.canTidy {
+        if backDuringAnswer, model.answer != nil {
+            Button("Back to My Text", systemImage: "arrow.uturn.backward") { model.closeAnswer() }
+                .accessibilityHint("Closes Claude's answer and shows your own text")
+        } else if model.answer == nil, model.untidiedText != nil || model.canTidy {
             let showingTidied = model.untidiedText != nil
             Menu {
                 Toggle("Tidy Pasted Text Automatically", isOn: $model.autoTidy)
             } label: {
                 Label(showingTidied ? "Original" : "Tidy Up",
-                      systemImage: showingTidied ? "arrow.uturn.backward" : "wand.and.stars")
+                      systemImage: showingTidied ? "doc.plaintext" : "wand.and.stars")
             } primaryAction: {
                 model.toggleTidy()
             }

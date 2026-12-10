@@ -116,16 +116,27 @@ struct SpeakerTab: View {
                     }
                     .overlay(alignment: .topTrailing) { if !model.isSupporter { lockBadge } }
                 }
+                // While Claude's answer is showing, its key stays down (like a
+                // radio's preset) and a Back key joins the tray, as on the Mac.
+                // Pressing the lit key again also goes back, instead of asking again.
                 KeyTray {
                     ForEach(AIPreset.allCases) { preset in
+                        let showing = model.answer?.preset == preset
                         TrayKey(number: preset.number, locked: !model.isSupporter,
-                                working: model.aiWorking == preset,
+                                working: model.aiWorking == preset, latched: showing,
                                 label: model.isSupporter ? "\(preset.number), \(preset.title)" : "\(preset.number), \(preset.title), for Supporters") {
-                            model.press(preset)
+                            if showing { model.closeAnswer() } else { model.press(preset) }
                         }
                         .disabled(model.aiWorking != nil && model.aiWorking != preset)
                     }
+                    if model.answer != nil {
+                        TrayKey(systemImage: "arrow.uturn.backward", label: "Back to My Text") {
+                            model.closeAnswer()
+                        }
+                        .transition(.opacity)
+                    }
                 }
+                .animation(.easeInOut(duration: 0.2), value: model.answer != nil)
                 EtchedName(dark: dark)
                     .minimumScaleFactor(0.6)
                     .padding(.top, 4)
