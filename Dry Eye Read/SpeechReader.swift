@@ -63,6 +63,15 @@ final class SpeechReader: NSObject, ObservableObject {
         currentVoiceID = voiceID
         currentSpeed = speed
 
+        #if DEBUG
+        // Simulator tests only (-Debug.fakeSpeech YES): its voices often fail to
+        // start, so step through the words at a reading pace, without sound.
+        if UserDefaults.standard.bool(forKey: "Debug.fakeSpeech") {
+            fakeSpeak(from: start, speed: speed)
+            return
+        }
+        #endif
+
         // Raised verse numbers are shown but not said (same length, so the
         // highlight still lines up).
         let utterance = AVSpeechUtterance(string: TextTidy.spoken(remainder))
@@ -90,6 +99,34 @@ final class SpeechReader: NSObject, ObservableObject {
             self.voiceFailed = true
         }
     }
+
+    #if DEBUG
+    private var fakeTask: Task<Void, Never>?
+
+    private func fakeSpeak(from start: Int, speed: Double) {
+        fakeTask?.cancel()
+        currentUtterance = nil
+        synthesizer.stopSpeaking(at: .immediate)
+        state = .speaking
+        let ns = fullText as NSString
+        var words: [NSRange] = []
+        ns.enumerateSubstrings(in: NSRange(location: start, length: ns.length - start), options: .byWords) { _, range, _, _ in
+            words.append(range)
+        }
+        let step = Duration.milliseconds(Int(330 / max(speed, 0.25)))
+        fakeTask = Task { @MainActor [weak self] in
+            for word in words {
+                guard let self, !Task.isCancelled, self.state == .speaking else { return }
+                self.spokenRange = word
+                try? await Task.sleep(for: step)
+            }
+            guard let self, !Task.isCancelled, self.state == .speaking else { return }
+            self.state = .idle
+            self.spokenRange = nil
+            self.onFinish?()
+        }
+    }
+    #endif
 
     // Pause stops the reading and remembers the word; Play starts again from that
     // word. AVSpeechSynthesizer's own pause/continue are asynchronous, and fast

@@ -332,63 +332,277 @@ enum ReadingColumn {
 
 // MARK: - Read-along text
 
-/// The text while it's being read (or the Read tab): paragraphs in the reading
-/// style, with the spoken word highlighted and kept in view. Tap a paragraph
-/// to read from there.
-struct ReadAlongText: View {
+/// The text while it's being read (Speaker and Listen tabs): paragraphs in the
+/// reading style, with the spoken word highlighted and its LINE kept in view.
+/// Tap a paragraph to read from there.
+///
+/// A UITextView rather than SwiftUI Text, because it can say where the spoken
+/// word is on screen (as on the Mac). The SwiftUI version could only scroll to
+/// the start of a paragraph, so with big text a long paragraph read on below
+/// the bottom of the screen while the page stood still.
+struct ReadAlongText: UIViewRepresentable {
     let paragraphs: [ReaderModel.Paragraph]
     let spokenRange: NSRange?
     let style: ReadingStyle
     var jump: ((Int) -> Void)?
 
-    private var currentParagraph: Int? {
-        guard let spokenRange else { return nil }
-        return paragraphs.last { $0.range.location <= spokenRange.location }?.id
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> ReadAlongTextView {
+        // TextKit 1, for the line rectangles used to follow the spoken word.
+        let textView = ReadAlongTextView(usingTextLayoutManager: false)
+        textView.isEditable = false
+        textView.isSelectable = false
+        textView.alwaysBounceVertical = true
+        textView.textContainer.lineFragmentPadding = 0
+        // Lay out the whole text, not just what's on screen: with lazy layout
+        // the content height kept changing while reading, which threw the
+        // page off its glide and left it behind the voice.
+        textView.layoutManager.allowsNonContiguousLayout = false
+        textView.delegate = context.coordinator
+        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tapped(_:)))
+        tap.delegate = context.coordinator
+        textView.addGestureRecognizer(tap)
+        textView.onResize = { [weak coordinator = context.coordinator] in coordinator?.sizeChanged() }
+        context.coordinator.textView = textView
+        return textView
     }
 
-    var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: style.paragraphGap) {
-                    ForEach(paragraphs) { paragraph in
-                        Text(highlighted(paragraph))
-                            .font(style.swiftUIFont)
-                            .tracking(style.kern)
-                            .lineSpacing(style.lineGap)
-                            .foregroundStyle(style.textColor)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
-                            .onTapGesture { jump?(paragraph.range.location) }
-                            .id(paragraph.id)
-                    }
-                }
-                .frame(maxWidth: ReadingColumn.maxWidth)
-                .padding(.horizontal, 21)
-                .padding(.vertical, 20)
-                .frame(maxWidth: .infinity)
-            }
-            .onChange(of: currentParagraph) { _, id in
-                guard let id else { return }
-                withAnimation(.easeInOut(duration: 0.4)) {
-                    proxy.scrollTo(id, anchor: UnitPoint(x: 0, y: 0.3))
-                }
-            }
-        }
+    func updateUIView(_ textView: ReadAlongTextView, context: Context) {
+        context.coordinator.jump = jump
+        context.coordinator.update(paragraphs: paragraphs, style: style, spokenRange: spokenRange)
     }
 
-    private func highlighted(_ paragraph: ReaderModel.Paragraph) -> AttributedString {
-        var attributed = AttributedString(paragraph.text)
-        guard let spokenRange,
-              let overlap = spokenRange.intersection(paragraph.range), overlap.length > 0 else {
-            return attributed
+    final class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate {
+        weak var textView: ReadAlongTextView?
+        var jump: ((Int) -> Void)?
+
+        private var paragraphs: [ReaderModel.Paragraph] = []
+        /// Where each paragraph starts in the text view's string (paragraphs are
+        /// joined by one newline, so these differ from the paragraphs' own ranges).
+        private var displayStarts: [Int] = []
+        private var style: ReadingStyle?
+        private var highlighted: NSRange?
+        /// Scrolling by hand pauses following for a moment, so the reader can look back.
+        private var manualScrollUntil = Date.distantPast
+        /// The view had no size yet when it should have jumped to the spoken line.
+        private var followPending = false
+        /// Where the page is gliding to, and until when. Mid-glide the page is
+        /// judged from where it is going, so with big text (a new line every
+        /// half-second) it doesn't fall further and further behind the voice.
+        private var glideTarget: CGFloat?
+        private var glideEnds = Date.distantPast
+
+        func update(paragraphs newParagraphs: [ReaderModel.Paragraph], style newStyle: ReadingStyle, spokenRange: NSRange?) {
+            guard let textView else { return }
+            let textChanged = newParagraphs.map(\.range) != paragraphs.map(\.range)
+                || newParagraphs.map(\.text) != paragraphs.map(\.text)
+            let styleChanged = newStyle != style
+
+            if textChanged || styleChanged {
+                paragraphs = newParagraphs
+                style = newStyle
+                rebuild(textView, style: newStyle)
+                highlighted = nil
+                if textChanged {
+                    // New text (a paste, or Claude's answer): start at the top.
+                    stopGlide()
+                    textView.setContentOffset(CGPoint(x: 0, y: -textView.adjustedContentInset.top), animated: false)
+                }
+            }
+
+            let range = spokenRange.flatMap(displayRange)
+            if range != highlighted || textChanged || styleChanged {
+                setHighlight(range, in: textView, style: newStyle)
+            }
+            if let range {
+                follow(range, force: textChanged || styleChanged || followPending,
+                       animated: !(textChanged || styleChanged))
+            }
         }
-        let local = NSRange(location: overlap.location - paragraph.range.location, length: overlap.length)
-        if let stringRange = Range(local, in: paragraph.text),
-           let range = Range(stringRange, in: attributed) {
-            attributed[range].backgroundColor = Color(uiColor: style.theme.highlight)
-            attributed[range].foregroundColor = Color(uiColor: style.theme.highlightText)
+
+        /// Rotated, or the keys came or went and the page changed height.
+        func sizeChanged() {
+            guard let highlighted else { return }
+            follow(highlighted, force: followPending, animated: false)
         }
-        return attributed
+
+        private func rebuild(_ textView: UITextView, style: ReadingStyle) {
+            textView.backgroundColor = style.theme.background
+            let paragraphStyle = NSMutableParagraphStyle()
+            paragraphStyle.lineSpacing = style.lineGap
+            paragraphStyle.paragraphSpacing = style.paragraphGap
+            var attributes = style.attributes
+            attributes[.paragraphStyle] = paragraphStyle
+
+            var starts: [Int] = []
+            var location = 0
+            let joined = paragraphs.map { paragraph -> String in
+                starts.append(location)
+                location += (paragraph.text as NSString).length + 1
+                return paragraph.text
+            }.joined(separator: "\n")
+            displayStarts = starts
+            textView.attributedText = NSAttributedString(string: joined, attributes: attributes)
+            textView.layoutManager.ensureLayout(for: textView.textContainer)
+        }
+
+        /// The spoken range (in the full text) as a range in the text view.
+        private func displayRange(_ spoken: NSRange) -> NSRange? {
+            guard let index = paragraphs.lastIndex(where: { $0.range.location <= spoken.location }) else { return nil }
+            let paragraph = paragraphs[index]
+            guard let overlap = spoken.intersection(paragraph.range), overlap.length > 0 else { return nil }
+            return NSRange(location: displayStarts[index] + overlap.location - paragraph.range.location,
+                           length: overlap.length)
+        }
+
+        private func setHighlight(_ range: NSRange?, in textView: UITextView, style: ReadingStyle) {
+            let storage = textView.textStorage
+            let length = storage.length
+            storage.beginEditing()
+            if let old = highlighted, NSMaxRange(old) <= length {
+                storage.removeAttribute(.backgroundColor, range: old)
+                storage.addAttribute(.foregroundColor, value: style.theme.text, range: old)
+            }
+            highlighted = nil
+            if let range, NSMaxRange(range) <= length {
+                storage.addAttributes([.backgroundColor: style.theme.highlight,
+                                       .foregroundColor: style.theme.highlightText], range: range)
+                highlighted = range
+            }
+            storage.endEditing()
+        }
+
+        /// Keeps the line being read in the upper part of the page. Nothing moves
+        /// while the line is comfortably in view; once it reaches the lower part
+        /// (or is off screen), the page glides so the line sits about a quarter down.
+        private func follow(_ range: NSRange, force: Bool, animated: Bool) {
+            guard let textView else { return }
+            let inset = textView.adjustedContentInset
+            let visibleHeight = textView.bounds.height - inset.top - inset.bottom
+            // Not laid out yet: no width to wrap lines to, no height to place them in.
+            guard visibleHeight > 1, textView.bounds.width > 1 else {
+                followPending = followPending || force
+                return
+            }
+            let layoutManager = textView.layoutManager
+            let container = textView.textContainer
+            layoutManager.ensureLayout(forCharacterRange: range)
+            let glyphs = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            var line = layoutManager.boundingRect(forGlyphRange: glyphs, in: container)
+            line.origin.y += textView.textContainerInset.top
+            guard line.height > 0 else { return }
+
+            // The reader is scrolling, or just did: let them look around.
+            if !force, Date() < manualScrollUntil || textView.isDragging || textView.isDecelerating { return }
+
+            let gliding = Date() < glideEnds
+            var offset = textView.contentOffset.y
+            if gliding, let glideTarget { offset = glideTarget }
+            let visibleTop = offset + inset.top
+            let comfortTop = visibleTop + visibleHeight * 0.08
+            let comfortBottom = visibleTop + visibleHeight * 0.62
+            guard force || line.minY < comfortTop || line.maxY > comfortBottom else { return }
+            followPending = false
+
+            let highest = -inset.top
+            let lowest = max(textView.contentSize.height - textView.bounds.height + inset.bottom, highest)
+            // About a quarter down, with a line or two read above it for context;
+            // higher when lines are big for the page, so the next line fits too.
+            let above = min(visibleHeight * 0.25, max(0, visibleHeight - line.height * 2.2))
+            var top = max(line.minY - above, 0)
+            // Start the page at a whole line, not partway through one, and never
+            // past the line being read.
+            top = min(lineStart(atOrBelow: top, in: textView), line.minY)
+            let target = min(max(top - inset.top, highest), lowest)
+            guard abs(target - textView.contentOffset.y) > 1 else { return }
+
+            // The scroll view's own glide (about a third of a second): a Core
+            // Animation glide was cut short each time the highlight moved on.
+            let glide = animated && !UIAccessibility.isReduceMotionEnabled
+            glideTarget = target
+            glideEnds = Date().addingTimeInterval(glide ? 0.35 : 0)
+            textView.setContentOffset(CGPoint(x: 0, y: target), animated: glide)
+        }
+
+        /// The top of the first line that starts at or below `y` (in the text
+        /// view's content), so the page doesn't open on half a line.
+        private func lineStart(atOrBelow y: CGFloat, in textView: UITextView) -> CGFloat {
+            let layoutManager = textView.layoutManager
+            let originY = textView.textContainerInset.top
+            guard layoutManager.numberOfGlyphs > 0 else { return y }
+            let glyph = layoutManager.glyphIndex(for: CGPoint(x: 0, y: y - originY), in: textView.textContainer)
+            var lineGlyphs = NSRange()
+            let fragment = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: &lineGlyphs)
+            if fragment.minY + originY >= y - 0.5 { return fragment.minY + originY }
+            let next = NSMaxRange(lineGlyphs)
+            guard next < layoutManager.numberOfGlyphs else { return y }
+            return layoutManager.lineFragmentRect(forGlyphAt: next, effectiveRange: nil).minY + originY
+        }
+
+        private func stopGlide() {
+            guard Date() < glideEnds, let textView else { return }
+            glideEnds = .distantPast
+            // Stays where the glide has got to.
+            textView.setContentOffset(textView.contentOffset, animated: false)
+        }
+
+        // MARK: Scrolling by hand
+
+        func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+            manualScrollUntil = Date().addingTimeInterval(4)
+            stopGlide()
+        }
+
+        func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+            manualScrollUntil = Date().addingTimeInterval(4)
+        }
+
+        func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+            manualScrollUntil = Date().addingTimeInterval(4)
+        }
+
+        // MARK: Tap to read from a paragraph
+
+        @objc func tapped(_ gesture: UITapGestureRecognizer) {
+            guard let jump, let textView, gesture.state == .ended else { return }
+            let layoutManager = textView.layoutManager
+            guard layoutManager.numberOfGlyphs > 0 else { return }
+            var point = gesture.location(in: textView)
+            point.x -= textView.textContainerInset.left
+            point.y -= textView.textContainerInset.top
+            let glyph = layoutManager.glyphIndex(for: point, in: textView.textContainer)
+            // Only on the text, not in the empty space below it.
+            let fragment = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+            guard point.y >= fragment.minY, point.y <= fragment.maxY else { return }
+            let character = layoutManager.characterIndexForGlyph(at: glyph)
+            guard let index = displayStarts.lastIndex(where: { $0 <= character }) else { return }
+            jump(paragraphs[index].range.location)
+        }
+
+        /// The Listen tab's own tap (bring the keys back) still sees the tap.
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+    }
+}
+
+/// The read-along text view: lines stop at a comfortable length on wide
+/// screens (iPad), and a new size (rotation, the keys coming or going) lets
+/// the page check that the spoken line is still in view.
+final class ReadAlongTextView: UITextView {
+    var onResize: (() -> Void)?
+    private var laidOutSize: CGSize = .zero
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        // Scrolling also lays out; only a new size matters here.
+        guard bounds.size != laidOutSize else { return }
+        if bounds.width != laidOutSize.width {
+            let side = max(21, (bounds.width - ReadingColumn.maxWidth) / 2)
+            textContainerInset = UIEdgeInsets(top: 20, left: side, bottom: 20, right: side)
+        }
+        laidOutSize = bounds.size
+        DispatchQueue.main.async { [weak self] in self?.onResize?() }
     }
 }
 
