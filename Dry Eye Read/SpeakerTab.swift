@@ -4,8 +4,10 @@
 //
 //  Tab 1: a little radio you work with one thumb. Tap the speaker to play or
 //  pause; keys for Paste, Play, Stop and Loop; 1, 2 and 3 ask Claude; the knob
-//  sets the volume (speed is in Settings and on the Listen tab). The name sits
-//  at the bottom. On iPad the text sits next to it.
+//  sets the volume (speed is in Settings and on the Listen tab). An amber
+//  display above the keys, as on the Mac, says what's happening and names a
+//  key as you press it. The name sits at the bottom. On iPad the text sits
+//  next to it.
 //
 
 import SwiftUI
@@ -16,6 +18,13 @@ struct SpeakerTab: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var lastWord = Date.distantPast
+    /// The key or knob the display names for a moment, after it's pressed or turned.
+    @State private var named: Named?
+    @State private var clearNamed: Task<Void, Never>?
+
+    enum Named: Equatable {
+        case play, pause, stop, loop, back, ai(AIPreset), volume
+    }
 
     /// The radio's own color (Settings › Speaker color), not the system's light or dark.
     private var color: SpeakerColor { model.effectiveSpeakerColor }
@@ -54,6 +63,8 @@ struct SpeakerTab: View {
         }
         .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
         .onChange(of: speech.spokenRange?.location) { lastWord = .now }
+        .environment(\.keyPressReport) { keyPressed($0) }
+        .onChange(of: model.volume) { name(.volume, for: 1.5) }
     }
 
     // MARK: The radio
@@ -101,6 +112,9 @@ struct SpeakerTab: View {
     /// Paste, Play, Stop, Loop, then 1, 2 and 3.
     private var keys: some View {
             VStack(spacing: 10) {
+                SpeakerDisplay(line: displayLine)
+                    .animation(nil, value: displayLine)
+                    .padding(.bottom, 2)
                 KeyTray {
                     PasteKey { text in model.readNewText(text, from: "paste") }
                     TrayKey(systemImage: speech.state == .speaking ? "pause.fill" : "play.fill",
@@ -244,6 +258,89 @@ struct SpeakerTab: View {
 
     private func playPause() {
         model.playPause()
+    }
+
+    // MARK: Display
+
+    private func keyPressed(_ press: KeyPress) {
+        let item: Named?
+        if let number = press.number {
+            item = AIPreset.allCases.first { $0.number == number }.map(Named.ai)
+        } else {
+            switch press.systemImage {
+            case "play.fill": item = .play
+            case "pause.fill": item = .pause
+            case "stop.fill": item = .stop
+            case "repeat": item = .loop
+            case "arrow.uturn.backward": item = .back
+            default: item = nil
+            }
+        }
+        guard let item else { return }
+        if press.pressed {
+            clearNamed?.cancel()
+            named = item
+        } else {
+            name(item, for: 2.5)
+        }
+    }
+
+    /// Shows a name for a while, then goes back to what's happening.
+    private func name(_ item: Named, for seconds: Double) {
+        named = item
+        clearNamed?.cancel()
+        clearNamed = Task {
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            named = nil
+        }
+    }
+
+    /// The pressed key, named and explained; otherwise what's happening,
+    /// the speed and the voice, as on the Mac.
+    private var displayLine: SpeakerDisplay.Line {
+        if let named {
+            switch named {
+            case .play: return .init(symbol: "play.fill", title: "Play", detail: "Read the text aloud")
+            case .pause: return .init(symbol: "pause.fill", title: "Pause", detail: "Pause, and carry on later")
+            case .stop: return .init(symbol: "stop.fill", title: "Stop", detail: "Stop reading")
+            case .loop:
+                let state = model.loopEnabled ? "On: reads it again and again" : "Off: reads it once"
+                return .init(symbol: "repeat", title: "Loop",
+                             detail: model.isSupporter ? state : "Read it again and again · Supporter")
+            case .back:
+                return .init(symbol: "arrow.uturn.backward", title: "Back", detail: "Leave the answer, back to your text")
+            case .ai(let preset):
+                var detail = preset.setup.usesCustom ? "Your own key" : preset.meaning
+                if !model.isSupporter { detail += " · Supporter" }
+                return .init(symbol: "\(preset.number).circle", title: preset.title, detail: detail)
+            case .volume:
+                return .init(symbol: "speaker.wave.2.fill", title: "Volume  \(Int((model.volume * 100).rounded()))%",
+                             detail: "Turn the knob for louder or softer")
+            }
+        }
+        let symbol: String, title: String
+        if let working = model.aiWorking {
+            (symbol, title) = ("\(working.number).circle", working.title + "…")
+        } else {
+            switch speech.state {
+            case .speaking: (symbol, title) = ("play.fill", "Reading")
+            case .paused: (symbol, title) = ("pause.fill", "Paused")
+            case .idle: (symbol, title) = model.hasReadingText ? ("play", "Ready")
+                                                               : ("doc.on.clipboard", "Copy text, then Paste")
+            }
+        }
+        let detail: String
+        if model.aiWorking != nil {
+            detail = "Claude is working on it"
+        } else if let answer = model.answer {
+            detail = "\(answer.preset.answerTitle) from Claude · Back for your text"
+        } else {
+            let voice = model.voices.first { $0.identifier == model.effectiveVoiceID }.map(SpeechReader.label(for:))
+            detail = [String(format: "%.1f×", model.speed), voice ?? SpeechReader.languageName(model.language)]
+                .joined(separator: "  ·  ")
+        }
+        return .init(symbol: symbol, title: title, detail: detail)
     }
 }
 

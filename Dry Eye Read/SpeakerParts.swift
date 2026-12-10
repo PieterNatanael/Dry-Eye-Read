@@ -272,6 +272,7 @@ struct TrayKey: View {
         let key: TrayKey
         let pressed: Bool
         @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.keyPressReport) private var report
 
         private var down: Bool { pressed || key.latched || key.working }
 
@@ -292,7 +293,10 @@ struct TrayKey: View {
                 }
             }
             .contentShape(Rectangle())
-            .onChange(of: pressed) { KeyClick.shared.play(down: pressed) }
+            .onChange(of: pressed) {
+                KeyClick.shared.play(down: pressed)
+                report?(KeyPress(systemImage: key.systemImage, number: key.number, pressed: pressed))
+            }
         }
 
         @ViewBuilder private var label: some View {
@@ -549,5 +553,73 @@ struct Shake: GeometryEffect {
 
     func effectValue(size: CGSize) -> ProjectionTransform {
         ProjectionTransform(CGAffineTransform(translationX: 8 * sin(amount * .pi * 4), y: 0))
+    }
+}
+
+// MARK: - The amber display
+
+/// A key going down or coming up, for the display that names it.
+struct KeyPress {
+    var systemImage: String?
+    var number: Int?
+    var pressed: Bool
+}
+
+private struct KeyPressReportKey: EnvironmentKey {
+    static let defaultValue: ((KeyPress) -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    /// Told when a tray key goes down or comes up (the Speaker tab's display names it).
+    var keyPressReport: ((KeyPress) -> Void)? {
+        get { self[KeyPressReportKey.self] }
+        set { self[KeyPressReportKey.self] = newValue }
+    }
+}
+
+/// The radio's little window, like a tape counter: amber on dark glass, as on
+/// the Mac's big window and mini speaker. Names the key you press and says
+/// what it does; otherwise shows what's happening, the speed and the voice.
+struct SpeakerDisplay: View {
+    struct Line: Equatable {
+        var symbol: String?
+        var title: String
+        var detail: String
+    }
+
+    let line: Line
+    private static let amber = Color(red: 1, green: 0.70, blue: 0.28)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 7) {
+                if let symbol = line.symbol {
+                    Image(systemName: symbol).font(.system(size: 13, weight: .bold))
+                }
+                Text(verbatim: line.title)
+            }
+                .font(.system(size: 17, weight: .semibold, design: .rounded))
+                .foregroundStyle(Self.amber)
+                .shadow(color: Self.amber.opacity(0.6), radius: 3)
+            Text(verbatim: line.detail)
+                .font(.system(size: 12, weight: .medium, design: .rounded))
+                .foregroundStyle(Self.amber.opacity(0.7))
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .truncationMode(.tail)
+        .padding(.horizontal, 14)
+        .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
+        .background {
+            RoundedRectangle(cornerRadius: 9)
+                .fill(LinearGradient(colors: [Color(white: 0.13), Color(white: 0.05)],
+                                     startPoint: .top, endPoint: .bottom)
+                    .shadow(.inner(color: .black.opacity(0.8), radius: 3, y: 2)))
+                .overlay(RoundedRectangle(cornerRadius: 9)
+                    .strokeBorder(LinearGradient(colors: [.black.opacity(0.5), .white.opacity(0.25)],
+                                                 startPoint: .top, endPoint: .bottom), lineWidth: 1))
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.updatesFrequently)
     }
 }
