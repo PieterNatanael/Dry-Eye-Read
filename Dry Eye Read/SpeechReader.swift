@@ -7,6 +7,7 @@
 //
 
 import AVFoundation
+import NaturalLanguage
 
 @MainActor
 final class SpeechReader: NSObject, ObservableObject {
@@ -246,7 +247,26 @@ final class SpeechReader: NSObject, ObservableObject {
         if let voice = voices(forLanguage: code).first { return voice }
         let regions = availableLanguages().filter { sameLanguage($0, code) }
         let own = regions.first { $0.hasSuffix("-" + (Locale.current.region?.identifier ?? "")) }
-        return ([own].compactMap { $0 } + regions).lazy.compactMap { voices(forLanguage: $0).first }.first
+        // Then the kind the system speaks by default (English: usually US).
+        let base = String(code.split(separator: "-").first ?? "")
+        let system = AVSpeechSynthesisVoice(language: base).map(\.language).flatMap { regions.contains($0) ? $0 : nil }
+        return ([own, system].compactMap { $0 } + regions).lazy.compactMap { voices(forLanguage: $0).first }.first
+    }
+
+    /// The language a text is written in ("en", "id", "zh-CN"…), or nil when
+    /// it's too short or too mixed to tell.
+    static func detectLanguage(_ text: String) -> String? {
+        let sample = String(text.prefix(1500))
+        guard sample.unicodeScalars.filter(CharacterSet.letters.contains).count >= 12 else { return nil }
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(sample)
+        guard let (language, confidence) = recognizer.languageHypotheses(withMaximum: 1).first,
+              confidence >= 0.5 else { return nil }
+        switch language {
+        case .simplifiedChinese: return "zh-CN"
+        case .traditionalChinese: return "zh-TW"
+        default: return language.rawValue
+        }
     }
 
     /// The languages to offer for Claude's answers: the phone's own languages
@@ -278,6 +298,12 @@ final class SpeechReader: NSObject, ObservableObject {
 
     static func languageName(_ code: String) -> String {
         Locale.current.localizedString(forIdentifier: code) ?? code
+    }
+
+    /// "English", "Indonesian": a language's name without its region, for the display.
+    static func shortLanguageName(_ code: String) -> String {
+        let base = String(code.split(separator: "-").first ?? "")
+        return Locale.current.localizedString(forLanguageCode: base) ?? languageName(code)
     }
 
     /// The language to start with: the device's own language if a voice exists for it.

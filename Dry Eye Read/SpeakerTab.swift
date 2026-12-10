@@ -361,7 +361,7 @@ struct SpeakerTab: View {
         if model.aiWorking != nil {
             detail = "Claude is working on it"
         } else if let answer = model.answer {
-            if let code = answer.language, let voice = model.answerVoice {
+            if let code = answer.language, let voice = model.matchedVoice {
                 // Asked in another language: say which, and whose voice reads it.
                 let base = code.split(separator: "-").first.map(String.init) ?? code
                 let name = Locale.current.localizedString(forLanguageCode: base) ?? code
@@ -370,7 +370,9 @@ struct SpeakerTab: View {
                 detail = "\(answer.preset.answerTitle) from Claude · Back for your text"
             }
         } else {
-            let voice = model.voices.first { $0.identifier == model.effectiveVoiceID }.map(SpeechReader.label(for:))
+            // Text in another language names the voice that reads it, and the language.
+            let voice = model.matchedVoice.map { SpeechReader.label(for: $0) + " · " + SpeechReader.shortLanguageName($0.language) }
+                ?? model.voices.first { $0.identifier == model.effectiveVoiceID }.map(SpeechReader.label(for:))
             detail = [String(format: "%.1f×", model.speed), voice ?? SpeechReader.languageName(model.language)]
                 .joined(separator: "  ·  ")
         }

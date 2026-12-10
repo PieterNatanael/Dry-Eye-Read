@@ -67,6 +67,9 @@ struct SettingsView: View {
                     .accessibilityElement(children: .combine)
                 } header: {
                     SettingsHeading("Voice")
+                } footer: {
+                    Text("When the text is in another language, a voice for that language reads it.")
+                        .settingsNote()
                 }
 
                 Section {

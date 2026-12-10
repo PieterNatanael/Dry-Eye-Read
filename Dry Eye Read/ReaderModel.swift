@@ -39,6 +39,7 @@ final class ReaderModel: ObservableObject {
             // highlight don't drift apart.
             if answer == nil && speech.state != .idle { speech.stop() }
             updateTidyState()
+            matchVoice()
         }
     }
     /// The text has Bible footnotes or ChatGPT formatting that Tidy Up would clean.
@@ -103,6 +104,7 @@ final class ReaderModel: ObservableObject {
     @Published var language: String {
         didSet {
             defaults.set(language, forKey: "language")
+            matchVoice()
             if !voices.contains(where: { $0.identifier == voiceID }) {
                 voiceID = voices.first?.identifier
             }
@@ -111,6 +113,7 @@ final class ReaderModel: ObservableObject {
     @Published var voiceID: String? {
         didSet {
             defaults.set(voiceID, forKey: "voiceID")
+            matchVoice()
             speech.restartWithNewSettings(voiceID: readingVoiceID, speed: speed)
         }
     }
@@ -162,12 +165,25 @@ final class ReaderModel: ObservableObject {
     }
 
     var effectiveVoiceID: String? { isSupporter ? voiceID : defaultVoiceID }
-    /// The voice that reads right now: the chosen one, except for an answer
-    /// asked for in another language, which gets that language's best voice.
-    var readingVoiceID: String? { answerVoice?.identifier ?? effectiveVoiceID }
-    /// The voice for the answer showing, when it's in another language than the
-    /// chosen voice. Found once when the answer comes (looking voices up is slow).
-    @Published private(set) var answerVoice: AVSpeechSynthesisVoice?
+    /// The voice that reads right now: the chosen one, unless what's being read
+    /// is in another language (the text, or an answer asked for in one); then
+    /// that language's best voice, so English isn't read with an Indonesian accent.
+    var readingVoiceID: String? { matchedVoice?.identifier ?? effectiveVoiceID }
+    /// The voice for what's being read when it's in another language than the
+    /// chosen voice; nil when the chosen voice fits.
+    @Published private(set) var matchedVoice: AVSpeechSynthesisVoice?
+    /// The language matchedVoice was found for (looking voices up is slow).
+    private var matchedFor: String?
+
+    /// Finds the voice for what's being read: an answer's chosen language, or
+    /// the language the text is written in.
+    func matchVoice() {
+        let code = answer?.language ?? SpeechReader.detectLanguage(readingText)
+        let wanted = code.flatMap { SpeechReader.sameLanguage($0, language) ? nil : $0 }
+        guard wanted != matchedFor else { return }
+        matchedFor = wanted
+        matchedVoice = wanted.flatMap(SpeechReader.bestVoice(for:))
+    }
     var defaultVoiceID: String? { voices.first?.identifier }
     var effectiveTheme: ReadingTheme { isSupporter || theme.isFree ? theme : .system }
     /// Black unless a Supporter chose one of LBC's colors (a choice is kept
@@ -292,6 +308,7 @@ final class ReaderModel: ObservableObject {
                 }
             }
         speech.onFinish = { [weak self] in self?.repeatIfLooping() }
+        matchVoice()   // didSet doesn't run in init
 
         let nowPlaying = NowPlaying(model: self)
         self.nowPlaying = nowPlaying
@@ -479,7 +496,7 @@ final class ReaderModel: ObservableObject {
         }
         speech.stop()
         answer = nil
-        answerVoice = nil
+        matchVoice()
         aiWorking = preset
         let source = text, language = language, answerLanguage = answerLanguage
         inputLog.notice("ai \(preset.rawValue, privacy: .public): \((source as NSString).length) chars")
@@ -493,9 +510,7 @@ final class ReaderModel: ObservableObject {
                 inputLog.notice("ai answer: \((result.text as NSString).length) chars, \(result.remaining ?? -1) left")
                 speech.stop()
                 answer = result
-                answerVoice = result.language.flatMap { code in
-                    SpeechReader.sameLanguage(code, language) ? nil : SpeechReader.bestVoice(for: code)
-                }
+                matchVoice()
                 read(from: 0)
             } catch {
                 guard !Task.isCancelled else { return }
@@ -519,7 +534,7 @@ final class ReaderModel: ObservableObject {
         guard answer != nil else { return }
         speech.stop()
         answer = nil
-        answerVoice = nil
+        matchVoice()
     }
 
     private static func proof() async -> String? {
