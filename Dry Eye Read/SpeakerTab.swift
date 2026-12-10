@@ -12,6 +12,7 @@
 //
 
 import SwiftUI
+import AVFoundation
 
 struct SpeakerTab: View {
     @EnvironmentObject private var model: ReaderModel
@@ -360,7 +361,14 @@ struct SpeakerTab: View {
         if model.aiWorking != nil {
             detail = "Claude is working on it"
         } else if let answer = model.answer {
-            detail = "\(answer.preset.answerTitle) from Claude · Back for your text"
+            if let code = answer.language, let voice = model.answerVoice {
+                // Asked in another language: say which, and whose voice reads it.
+                let base = code.split(separator: "-").first.map(String.init) ?? code
+                let name = Locale.current.localizedString(forLanguageCode: base) ?? code
+                detail = "\(answer.preset.answerTitle) in \(name) · \(voice.name)"
+            } else {
+                detail = "\(answer.preset.answerTitle) from Claude · Back for your text"
+            }
         } else {
             let voice = model.voices.first { $0.identifier == model.effectiveVoiceID }.map(SpeechReader.label(for:))
             detail = [String(format: "%.1f×", model.speed), voice ?? SpeechReader.languageName(model.language)]

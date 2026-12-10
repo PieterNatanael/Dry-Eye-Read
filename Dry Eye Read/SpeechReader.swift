@@ -235,6 +235,47 @@ final class SpeechReader: NSObject, ObservableObject {
         return codes.sorted { languageName($0) < languageName($1) }
     }
 
+    /// "en-US" and "en-GB" are the same language for an answer: the chosen voice reads it.
+    static func sameLanguage(_ a: String, _ b: String) -> Bool {
+        a.split(separator: "-").first?.lowercased() == b.split(separator: "-").first?.lowercased()
+    }
+
+    /// The most natural voice for a language: that exact one if there is a voice
+    /// for it, otherwise any region of it (the phone's own region first).
+    static func bestVoice(for code: String) -> AVSpeechSynthesisVoice? {
+        if let voice = voices(forLanguage: code).first { return voice }
+        let regions = availableLanguages().filter { sameLanguage($0, code) }
+        let own = regions.first { $0.hasSuffix("-" + (Locale.current.region?.identifier ?? "")) }
+        return ([own].compactMap { $0 } + regions).lazy.compactMap { voices(forLanguage: $0).first }.first
+    }
+
+    /// The languages to offer for Claude's answers: the phone's own languages
+    /// first, then every other one with a voice to read it.
+    static func answerLanguages() -> (yours: [String], others: [String]) {
+        let all = availableLanguages()
+        let region = Locale.current.region?.identifier ?? ""
+        var yours: [String] = []
+        for preferred in Locale.preferredLanguages {
+            // "en" alone: English as spoken where the phone is, if there's a voice for it.
+            // Otherwise the kind the phone itself would speak it in.
+            let base = String(preferred.split(separator: "-").first ?? "")
+            let match = [preferred, base + "-" + region].first(where: all.contains)
+                ?? AVSpeechSynthesisVoice(language: base).map(\.language).flatMap { all.contains($0) ? $0 : nil }
+                ?? all.first { sameLanguage($0, preferred) }
+            if let match, !yours.contains(match) { yours.append(match) }
+        }
+        return (yours, all.filter { !yours.contains($0) })
+    }
+
+    /// "Indonesian" when there's one kind of it, "English (United Kingdom)"
+    /// when there are several to tell apart.
+    static func answerLanguageName(_ code: String) -> String {
+        let regions = availableLanguages().filter { sameLanguage($0, code) }
+        guard regions.count == 1, let base = code.split(separator: "-").first.map(String.init),
+              let name = Locale.current.localizedString(forLanguageCode: base) else { return languageName(code) }
+        return name
+    }
+
     static func languageName(_ code: String) -> String {
         Locale.current.localizedString(forIdentifier: code) ?? code
     }

@@ -186,6 +186,9 @@ struct AIAnswer: Equatable {
     let text: String
     /// Answers left this month.
     let remaining: Int?
+    /// The language it was asked for (Settings › Claude answers in), or nil
+    /// for the text's own; a voice for it reads it.
+    var language: String? = nil
 }
 
 enum AIError: Error, Equatable {
@@ -241,10 +244,14 @@ enum AIClient {
         var length: String?
         var note: String?
         var instructions: String?
+        /// Settings › Claude answers in; left out for the text's own language.
+        var answer_language: String?
 
-        init(preset: AIPreset, setup: ClaudeButtonSetup, text: String, language: String, proof: String) {
+        init(preset: AIPreset, setup: ClaudeButtonSetup, text: String, language: String, answerLanguage: String?,
+             proof: String) {
             self.text = text
             self.language = language
+            self.answer_language = answerLanguage
             self.proof = proof
             let trim = { (s: String, max: Int) -> String? in
                 let t = String(s.trimmingCharacters(in: .whitespacesAndNewlines).prefix(max))
@@ -268,12 +275,14 @@ enum AIClient {
         let max_chars: Int?
     }
 
-    static func ask(_ preset: AIPreset, text: String, language: String, proof: String) async throws -> AIAnswer {
+    static func ask(_ preset: AIPreset, text: String, language: String, answerLanguage: String?,
+                    proof: String) async throws -> AIAnswer {
         var request = URLRequest(url: endpoint, timeoutInterval: 60)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(Request(preset: preset, setup: preset.setup, text: text,
-                                                           language: language, proof: proof))
+                                                           language: language, answerLanguage: answerLanguage,
+                                                           proof: proof))
 
         let data: Data
         let response: URLResponse
@@ -290,7 +299,7 @@ enum AIClient {
             guard let answer = body?.text?.trimmingCharacters(in: .whitespacesAndNewlines), !answer.isEmpty else {
                 throw AIError.unavailable
             }
-            return AIAnswer(preset: preset, text: answer, remaining: body?.remaining)
+            return AIAnswer(preset: preset, text: answer, remaining: body?.remaining, language: answerLanguage)
         case 401: throw AIError.notSupporter
         case 413: throw AIError.tooLong(maxCharacters: body?.max_chars ?? 40_000)
         case 422: throw AIError.refused

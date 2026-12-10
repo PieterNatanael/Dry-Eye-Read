@@ -90,11 +90,17 @@ struct SettingsView: View {
                             .accessibilityElement(children: .combine)
                         }
                     }
+                    NavigationLink {
+                        AnswerLanguageList(selection: $model.answerLanguage)
+                    } label: {
+                        LabeledContent("Claude answers in",
+                                       value: model.answerLanguage.map(SpeechReader.answerLanguageName) ?? "Same as the text")
+                    }
                 } header: {
                     SettingsHeading("The 1, 2 and 3 keys")
                 } footer: {
                     Text(model.isSupporter
-                         ? "Claude makes these from your text, then reads them to you. It can make mistakes. Tap a key to make it shorter or longer, tell Claude a wish, or make it your own. You can also hold a key."
+                         ? "Claude makes these from your text, then reads them to you. It can make mistakes. Tap a key to make it shorter or longer, tell Claude a wish, or make it your own. You can also hold a key. Choose a language for the answers and Claude translates too; a voice for that language reads them."
                          : "Claude makes these from your text, then reads them to you. They're for Supporters. Tap a key to set it up.")
                         .settingsNote()
                 }
@@ -471,5 +477,56 @@ private struct SupporterPlate: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
+    }
+}
+
+
+/// Every language there's a voice for, the phone's own languages first.
+private struct AnswerLanguageList: View {
+    @Binding var selection: String?
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.tapeLook) private var tapeLook
+    private let languages = SpeechReader.answerLanguages()
+
+    var body: some View {
+        List {
+            Section {
+                row(nil, "Same as the text")
+            } footer: {
+                Text("Claude answers in the language of your text.").settingsNote()
+            }
+            Section {
+                ForEach(languages.yours, id: \.self) { row($0, SpeechReader.answerLanguageName($0)) }
+            } header: {
+                SettingsHeading("Your languages")
+            }
+            Section {
+                ForEach(languages.others, id: \.self) { row($0, SpeechReader.answerLanguageName($0)) }
+            } header: {
+                SettingsHeading("Other languages")
+            }
+        }
+        .tapeForm()
+        .navigationTitle("Claude answers in")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func row(_ code: String?, _ name: String) -> some View {
+        Button {
+            selection = code
+            dismiss()
+        } label: {
+            HStack {
+                Text(name).foregroundStyle(.primary)
+                Spacer()
+                if selection == code {
+                    Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(.tint)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .listRowBackground(tapeLook ? Tape.paper : nil)
+        .accessibilityAddTraits(selection == code ? .isSelected : [])
     }
 }

@@ -84,6 +84,11 @@ final class ReaderModel: ObservableObject {
     @Published var letterSpacing: LetterSpacing { didSet { defaults.set(letterSpacing.rawValue, forKey: "letterSpacing") } }
     /// Read tab: a soft band marks the line being read, to keep your place.
     @Published var readingLine: Bool { didSet { defaults.set(readingLine, forKey: "readingLine") } }
+    /// Settings › Claude answers in: a language for every answer (it's
+    /// translated too), or nil for the text's own language.
+    @Published var answerLanguage: String? {
+        didSet { defaults.set(answerLanguage ?? "", forKey: "answerLanguage") }
+    }
 
     var style: ReadingStyle {
         ReadingStyle(theme: effectiveTheme, font: readingFont, bold: boldText, size: fontSize,
@@ -92,7 +97,7 @@ final class ReaderModel: ObservableObject {
     @Published var speed: Double {
         didSet {
             defaults.set(speed, forKey: "speed")
-            speech.restartWithNewSettings(voiceID: effectiveVoiceID, speed: speed)
+            speech.restartWithNewSettings(voiceID: readingVoiceID, speed: speed)
         }
     }
     @Published var language: String {
@@ -106,7 +111,7 @@ final class ReaderModel: ObservableObject {
     @Published var voiceID: String? {
         didSet {
             defaults.set(voiceID, forKey: "voiceID")
-            speech.restartWithNewSettings(voiceID: effectiveVoiceID, speed: speed)
+            speech.restartWithNewSettings(voiceID: readingVoiceID, speed: speed)
         }
     }
     /// Read the text again and again until stopped (a Supporter feature).
@@ -157,6 +162,12 @@ final class ReaderModel: ObservableObject {
     }
 
     var effectiveVoiceID: String? { isSupporter ? voiceID : defaultVoiceID }
+    /// The voice that reads right now: the chosen one, except for an answer
+    /// asked for in another language, which gets that language's best voice.
+    var readingVoiceID: String? { answerVoice?.identifier ?? effectiveVoiceID }
+    /// The voice for the answer showing, when it's in another language than the
+    /// chosen voice. Found once when the answer comes (looking voices up is slow).
+    @Published private(set) var answerVoice: AVSpeechSynthesisVoice?
     var defaultVoiceID: String? { voices.first?.identifier }
     var effectiveTheme: ReadingTheme { isSupporter || theme.isFree ? theme : .system }
     /// Black unless a Supporter chose one of LBC's colors (a choice is kept
@@ -229,6 +240,7 @@ final class ReaderModel: ObservableObject {
         lineSpacing = defaults.string(forKey: "lineSpacing").flatMap(LineSpacing.init) ?? .normal
         letterSpacing = defaults.string(forKey: "letterSpacing").flatMap(LetterSpacing.init) ?? .normal
         readingLine = defaults.bool(forKey: "readingLine")
+        answerLanguage = defaults.string(forKey: "answerLanguage").flatMap { $0.isEmpty ? nil : $0 }
         keySounds = defaults.object(forKey: "keySounds") as? Bool ?? true
         volume = min(max(defaults.object(forKey: "volume") as? Double ?? 1, 0), 1)
         bigLight = defaults.bool(forKey: "bigLight")
@@ -276,7 +288,7 @@ final class ReaderModel: ObservableObject {
                 MainActor.assumeIsolated {
                     guard let self, self.isSupporter != value else { return }
                     self.isSupporter = value
-                    self.speech.restartWithNewSettings(voiceID: self.effectiveVoiceID, speed: self.speed)
+                    self.speech.restartWithNewSettings(voiceID: self.readingVoiceID, speed: self.speed)
                 }
             }
         speech.onFinish = { [weak self] in self?.repeatIfLooping() }
@@ -294,7 +306,7 @@ final class ReaderModel: ObservableObject {
     private func repeatIfLooping() {
         guard loopActive, hasReadingText else { return }
         NowPlaying.activateAudio()
-        speech.speak(readingText, from: 0, voiceID: effectiveVoiceID, speed: speed, delay: 1.0)
+        speech.speak(readingText, from: 0, voiceID: readingVoiceID, speed: speed, delay: 1.0)
     }
 
     var hasText: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -324,7 +336,7 @@ final class ReaderModel: ObservableObject {
         }
         NowPlaying.activateAudio()
         if speech.state == .idle { paragraphs = Self.split(readingText) }
-        speech.speak(readingText, from: location, voiceID: effectiveVoiceID, speed: speed)
+        speech.speak(readingText, from: location, voiceID: readingVoiceID, speed: speed)
     }
 
     func stop() { speech.stop() }
@@ -444,7 +456,7 @@ final class ReaderModel: ObservableObject {
         try? FileManager.default.removeItem(at: folder)   // last time's file is no longer needed
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appendingPathComponent(suggestedFileName + ".m4a")
-        exporter.export(text: readingText, voiceID: effectiveVoiceID, speed: speed, to: url)
+        exporter.export(text: readingText, voiceID: readingVoiceID, speed: speed, to: url)
     }
 
     /// The first few words of the text, safe for a file name.
@@ -467,18 +479,23 @@ final class ReaderModel: ObservableObject {
         }
         speech.stop()
         answer = nil
+        answerVoice = nil
         aiWorking = preset
-        let source = text, language = language
+        let source = text, language = language, answerLanguage = answerLanguage
         inputLog.notice("ai \(preset.rawValue, privacy: .public): \((source as NSString).length) chars")
         aiTask = Task {
             defer { aiWorking = nil; aiTask = nil }
             do {
                 guard let proof = await Self.proof() else { throw AIError.notSupporter }
-                let result = try await AIClient.ask(preset, text: source, language: language, proof: proof)
+                let result = try await AIClient.ask(preset, text: source, language: language,
+                                                    answerLanguage: answerLanguage, proof: proof)
                 guard !Task.isCancelled, text == source else { return }
                 inputLog.notice("ai answer: \((result.text as NSString).length) chars, \(result.remaining ?? -1) left")
                 speech.stop()
                 answer = result
+                answerVoice = result.language.flatMap { code in
+                    SpeechReader.sameLanguage(code, language) ? nil : SpeechReader.bestVoice(for: code)
+                }
                 read(from: 0)
             } catch {
                 guard !Task.isCancelled else { return }
@@ -502,6 +519,7 @@ final class ReaderModel: ObservableObject {
         guard answer != nil else { return }
         speech.stop()
         answer = nil
+        answerVoice = nil
     }
 
     private static func proof() async -> String? {
