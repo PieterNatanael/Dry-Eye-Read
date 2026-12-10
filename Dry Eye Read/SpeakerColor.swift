@@ -197,8 +197,8 @@ struct SpeakerColorSettings: View {
             Text("Speaker color")
         } footer: {
             Text(model.isSupporter
-                 ? "Colors the radio on the Speaker tab."
-                 : "Colors the radio on the Speaker tab. Black and White are free; the other colors are for Supporters.")
+                 ? "Colors the radio and, with the Match theme, the page."
+                 : "Colors the radio and, with the Match theme, the page. Black and White are free; the other colors are for Supporters.")
         }
     }
 

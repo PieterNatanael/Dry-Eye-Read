@@ -87,7 +87,7 @@ final class ReaderModel: ObservableObject {
 
     var style: ReadingStyle {
         ReadingStyle(theme: effectiveTheme, font: readingFont, bold: boldText, size: fontSize,
-                     lineSpacing: lineSpacing, letterSpacing: letterSpacing)
+                     lineSpacing: lineSpacing, letterSpacing: letterSpacing, speaker: effectiveSpeakerColor)
     }
     @Published var speed: Double {
         didSet {
@@ -220,7 +220,9 @@ final class ReaderModel: ObservableObject {
         // The file only exists when the last text was too long for settings.
         text = (try? String(contentsOf: Self.textFile, encoding: .utf8)) ?? defaults.string(forKey: "text") ?? ""
         fontSize = Self.clamped(defaults.object(forKey: "fontSize") as? Double, to: Self.fontSizeRange, default: 24)
-        theme = defaults.string(forKey: "theme").flatMap(ReadingTheme.init) ?? .system
+        // Match when no page was chosen: with Black or White it looks just like
+        // Standard, and a color chosen later tints the page (as on the Mac).
+        theme = defaults.string(forKey: "theme").flatMap(ReadingTheme.init) ?? .match
         speakerColor = defaults.string(forKey: "speakerColor").flatMap(SpeakerColor.init) ?? .black
         readingFont = defaults.string(forKey: "readingFont").flatMap(ReadingFont.init) ?? .system
         boldText = defaults.bool(forKey: "boldText")

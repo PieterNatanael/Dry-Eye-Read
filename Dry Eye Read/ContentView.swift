@@ -28,7 +28,7 @@ struct ContentView: View {
                 .tabItem { Label("Read", systemImage: "eye") }
                 .tag(ReaderModel.Tab.read)
         }
-        .preferredColorScheme(model.effectiveTheme.colorScheme)
+        .preferredColorScheme(model.style.colorScheme)
         .supporterSheet(.main)
         .alert(model.aiError?.title ?? "", isPresented: Binding(
             get: { model.aiError != nil },

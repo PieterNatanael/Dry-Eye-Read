@@ -13,14 +13,17 @@ import UIKit
 // MARK: - Options
 
 enum ReadingTheme: String, CaseIterable, Identifiable {
-    case system, soft, warm, night, highContrast, yellowOnBlack
+    case match, system, soft, warm, night, highContrast, yellowOnBlack
     var id: String { rawValue }
 
-    /// Standard and Soft (the original Dry Eye Mode) are free; the rest are for Supporters.
-    var isFree: Bool { self == .system || self == .soft }
+    /// Match, Standard and Soft (the original Dry Eye Mode) are free; the rest
+    /// are for Supporters. (Match takes its color from the speaker color, whose
+    /// colors other than Black and White are for Supporters.)
+    var isFree: Bool { self == .match || self == .system || self == .soft }
 
     var title: String {
         switch self {
+        case .match: "Match"
         case .system: "Standard"
         case .soft: "Soft"
         case .warm: "Warm"
@@ -32,6 +35,7 @@ enum ReadingTheme: String, CaseIterable, Identifiable {
 
     var help: String {
         switch self {
+        case .match: "A gentle page in your color, always easy to read (Standard with Black or White)"
         case .system: "Follows your iPhone's light or dark mode"
         case .soft: "Gray text, gentle on dry eyes (the original Dry Eye Mode)"
         case .warm: "Paper colors with less blue light"
@@ -43,7 +47,7 @@ enum ReadingTheme: String, CaseIterable, Identifiable {
 
     var background: UIColor {
         switch self {
-        case .system, .soft: .systemBackground
+        case .match, .system, .soft: .systemBackground
         case .warm: UIColor(red: 0.96, green: 0.93, blue: 0.85, alpha: 1)
         case .night: UIColor(red: 0.11, green: 0.10, blue: 0.09, alpha: 1)
         case .highContrast, .yellowOnBlack: .black
@@ -52,7 +56,7 @@ enum ReadingTheme: String, CaseIterable, Identifiable {
 
     var text: UIColor {
         switch self {
-        case .system: .label
+        case .match, .system: .label
         case .soft: UIColor(white: 0.57, alpha: 1)
         case .warm: UIColor(red: 0.29, green: 0.23, blue: 0.16, alpha: 1)
         case .night: UIColor(red: 0.85, green: 0.80, blue: 0.71, alpha: 1)
@@ -64,7 +68,7 @@ enum ReadingTheme: String, CaseIterable, Identifiable {
     /// Background of the word being spoken, and of the Read tab's reading line.
     var highlight: UIColor {
         switch self {
-        case .system, .soft: UIColor.systemYellow.withAlphaComponent(0.45)
+        case .match, .system, .soft: UIColor.systemYellow.withAlphaComponent(0.45)
         case .warm: UIColor(red: 0.95, green: 0.76, blue: 0.31, alpha: 0.6)
         case .night: UIColor(red: 0.54, green: 0.43, blue: 0.12, alpha: 1)
         case .highContrast: UIColor(red: 1.0, green: 0.84, blue: 0.04, alpha: 1)
@@ -75,7 +79,7 @@ enum ReadingTheme: String, CaseIterable, Identifiable {
     /// Text color of the word being spoken.
     var highlightText: UIColor {
         switch self {
-        case .system, .soft: .label
+        case .match, .system, .soft: .label
         case .warm: text
         case .night: .white
         case .highContrast, .yellowOnBlack: .black
@@ -83,9 +87,10 @@ enum ReadingTheme: String, CaseIterable, Identifiable {
     }
 
     /// Forces light or dark controls so the whole screen matches the page.
+    /// (Match with a color decides by its page: ReadingStyle.colorScheme.)
     var colorScheme: ColorScheme? {
         switch self {
-        case .system, .soft: nil
+        case .match, .system, .soft: nil
         case .warm: .light
         case .night, .highContrast, .yellowOnBlack: .dark
         }
@@ -151,6 +156,142 @@ enum LetterSpacing: String, CaseIterable, Identifiable {
     }
 }
 
+// MARK: - Match page
+
+/// The Match theme's page: a gentle tint of the speaker color, worked out the
+/// same way as on the Mac so a color looks alike on both. Light colors give a
+/// lightly tinted page with dark text; dark colors a deep shade with light
+/// text. See-through colors make a solid page (nothing shows through behind
+/// the text). Text is kept at 7:1 contrast or more (WCAG AAA) and the spoken
+/// word's highlight stands out from the page. Black and White have no tint:
+/// the page is Standard.
+struct MatchPage {
+    let dark: Bool
+    let background: UIColor
+    let text: UIColor
+    let highlight: UIColor
+    let highlightText: UIColor
+
+    static let textContrast = 7.0
+
+    init?(speaker: SpeakerColor) {
+        guard speaker.kind != .original else { return nil }
+        let base = Self.opaque(speaker.base)
+        let white = UIColor(red: 1, green: 1, blue: 1, alpha: 1)
+        let black = UIColor(red: 0, green: 0, blue: 0, alpha: 1)
+        let page: UIColor, ink: UIColor, mark: UIColor
+        if speaker.isDark {
+            // A deep shade of the color, light text with a hint of it.
+            page = Self.mix(black, base, 0.3)
+            ink = Self.push(Self.mix(white, base, 0.12), toward: white) { Self.contrast($0, page) >= Self.textContrast }
+            // The color itself, lifted until it clearly stands out from the page,
+            // then (if neither white nor black words read well on it yet) lifted
+            // further, for black words.
+            let lifted = Self.push(base, toward: white) { Self.contrast($0, page) >= 2.2 }
+            let readable = max(Self.contrast(white, lifted), Self.contrast(black, lifted)) >= Self.textContrast
+            mark = readable ? lifted : Self.push(lifted, toward: white) { Self.contrast(black, $0) >= Self.textContrast }
+        } else {
+            // A light tint (pastels are pale already, so more of them shows).
+            page = Self.mix(white, base, base.jtmLuminance > 0.85 ? 0.7 : 0.14)
+            ink = Self.push(Self.mix(black, base, 0.2), toward: black) { Self.contrast($0, page) >= Self.textContrast }
+            if base.jtmLuminance > 0.85 {
+                // Pale colors (Cream, Pearl, Blush, Glass): the yellow marker, as on Standard.
+                let yellow = Self.opaque(UIColor.systemYellow.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light)))
+                mark = Self.mix(page, yellow, 0.45)
+            } else {
+                // Halfway to the color; deeper until it stands out from the page.
+                mark = Self.push(Self.mix(white, base, 0.5), toward: base) { Self.contrast($0, page) >= 1.35 }
+            }
+        }
+        dark = speaker.isDark
+        background = page
+        text = ink
+        highlight = mark
+        // The spoken word: whichever of the page's text color, white or black reads best on the mark.
+        highlightText = [ink, white, black].max { Self.contrast($0, mark) < Self.contrast($1, mark) } ?? ink
+    }
+
+    private static func components(_ color: UIColor) -> (Double, Double, Double) {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        if !color.getRed(&r, green: &g, blue: &b, alpha: &a) {
+            var white: CGFloat = 0
+            color.getWhite(&white, alpha: &a)
+            r = white; g = white; b = white
+        }
+        return (Double(r), Double(g), Double(b))
+    }
+
+    /// The color at full opacity: the see-through colors are glass on the
+    /// radio, but the page is solid.
+    static func opaque(_ color: UIColor) -> UIColor {
+        let (r, g, b) = components(color)
+        return UIColor(red: r, green: g, blue: b, alpha: 1)
+    }
+
+    /// `a` with `amount` of `b` mixed in (0 = all `a`), mixed the way the Mac
+    /// does it, so Match looks the same on both: NSColor.blended mixes in
+    /// Generic RGB (gamma 1.8, slightly different primaries), which iOS doesn't
+    /// offer, so the conversion is done here. (Measured from macOS.)
+    static func mix(_ a: UIColor, _ b: UIColor, _ amount: Double) -> UIColor {
+        let ga = toGeneric(components(a)), gb = toGeneric(components(b))
+        let mixed = (0..<3).map { ga[$0] + (gb[$0] - ga[$0]) * amount }
+        let (r, g, b) = toSRGB(mixed)
+        return UIColor(red: r, green: g, blue: b, alpha: 1)
+    }
+
+    /// Linear Generic RGB to linear sRGB, and back.
+    private static let genericToSRGB: [[Double]] = [
+        [1.0252418935, -0.0265452449, 0.0013035526],
+        [0.0194007652, 0.9480089109, 0.0325903586],
+        [-0.0017621304, -0.0014344937, 1.0031967450],
+    ]
+    private static let sRGBToGeneric: [[Double]] = [
+        [0.9748593874, 0.0272938280, -0.0021534122],
+        [-0.0200081368, 1.0542303727, -0.0342222644],
+        [0.0016837453, 0.0015554099, 0.9967607239],
+    ]
+
+    private static func multiply(_ m: [[Double]], _ v: [Double]) -> [Double] {
+        (0..<3).map { row in m[row][0] * v[0] + m[row][1] * v[1] + m[row][2] * v[2] }
+    }
+
+    private static func toGeneric(_ c: (Double, Double, Double)) -> [Double] {
+        func linear(_ v: Double) -> Double { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+        return multiply(sRGBToGeneric, [linear(c.0), linear(c.1), linear(c.2)]).map { pow(max($0, 0), 1 / 1.8) }
+    }
+
+    private static func toSRGB(_ g: [Double]) -> (Double, Double, Double) {
+        func encoded(_ v: Double) -> Double {
+            let v = min(max(v, 0), 1)
+            return v <= 0.0031308 ? v * 12.92 : 1.055 * pow(v, 1 / 2.4) - 0.055
+        }
+        let l = multiply(genericToSRGB, g.map { pow($0, 1.8) })
+        return (encoded(l[0]), encoded(l[1]), encoded(l[2]))
+    }
+
+    /// Moves `color` toward `target` in small steps until `good` holds.
+    static func push(_ color: UIColor, toward target: UIColor, until good: (UIColor) -> Bool) -> UIColor {
+        var current = color
+        for _ in 0..<40 where !good(current) {
+            current = mix(current, target, 0.08)
+        }
+        return current
+    }
+
+    /// WCAG relative luminance.
+    static func luminance(_ color: UIColor) -> Double {
+        func channel(_ v: Double) -> Double { v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+        let (r, g, b) = components(color)
+        return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+    }
+
+    /// WCAG contrast ratio, 1…21.
+    static func contrast(_ a: UIColor, _ b: UIColor) -> Double {
+        let la = luminance(a), lb = luminance(b)
+        return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+    }
+}
+
 // MARK: - Resolved style
 
 struct ReadingStyle: Equatable {
@@ -160,6 +301,23 @@ struct ReadingStyle: Equatable {
     var size: Double
     var lineSpacing: LineSpacing
     var letterSpacing: LetterSpacing
+    /// The speaker color in use: the Match page is a tint of it.
+    var speaker: SpeakerColor = .black
+
+    /// Match's page for this speaker color; nil for Black and White (Standard then).
+    private var matchPage: MatchPage? { theme == .match ? MatchPage(speaker: speaker) : nil }
+
+    /// The page's colors. Standard and Soft follow light and dark mode by themselves.
+    var pageBackground: UIColor { matchPage?.background ?? theme.background }
+    var pageText: UIColor { matchPage?.text ?? theme.text }
+    var pageHighlight: UIColor { matchPage?.highlight ?? theme.highlight }
+    var pageHighlightText: UIColor { matchPage?.highlightText ?? theme.highlightText }
+
+    /// Light or dark controls, so the whole screen matches the page.
+    var colorScheme: ColorScheme? {
+        if let matchPage { return matchPage.dark ? .dark : .light }
+        return theme.colorScheme
+    }
 
     var uiFont: UIFont {
         let base = UIFont.systemFont(ofSize: size, weight: bold ? .semibold : .regular)
@@ -173,15 +331,15 @@ struct ReadingStyle: Equatable {
     /// Space between paragraphs in the read-along views, about one blank line.
     var paragraphGap: Double { size * 0.9 + lineGap }
 
-    var textColor: Color { Color(uiColor: theme.text) }
-    var backgroundColor: Color { Color(uiColor: theme.background) }
-    var highlightColor: Color { Color(uiColor: theme.highlight) }
+    var textColor: Color { Color(uiColor: pageText) }
+    var backgroundColor: Color { Color(uiColor: pageBackground) }
+    var highlightColor: Color { Color(uiColor: pageHighlight) }
 
     /// Attributes for the editor (UITextView).
     var attributes: [NSAttributedString.Key: Any] {
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineSpacing = lineGap
-        return [.font: uiFont, .foregroundColor: theme.text, .kern: kern, .paragraphStyle: paragraph]
+        return [.font: uiFont, .foregroundColor: pageText, .kern: kern, .paragraphStyle: paragraph]
     }
 }
 
@@ -246,15 +404,15 @@ struct ComfortTextEditor: UIViewRepresentable {
     }
 
     private func apply(_ style: ReadingStyle, to textView: UITextView) {
-        textView.backgroundColor = style.theme.background
-        textView.tintColor = style.theme.text
+        textView.backgroundColor = style.pageBackground
+        textView.tintColor = style.pageText
         textView.typingAttributes = style.attributes
         let selected = textView.selectedRange
         textView.textStorage.setAttributes(style.attributes, range: NSRange(location: 0, length: textView.textStorage.length))
         textView.selectedRange = selected
         if let label = textView.viewWithTag(99) as? UILabel {
             label.font = style.uiFont
-            label.textColor = style.theme.text.withAlphaComponent(0.45)
+            label.textColor = style.pageText.withAlphaComponent(0.45)
             label.isHidden = !textView.text.isEmpty
         }
     }
@@ -428,7 +586,7 @@ struct ReadAlongText: UIViewRepresentable {
         }
 
         private func rebuild(_ textView: UITextView, style: ReadingStyle) {
-            textView.backgroundColor = style.theme.background
+            textView.backgroundColor = style.pageBackground
             let paragraphStyle = NSMutableParagraphStyle()
             paragraphStyle.lineSpacing = style.lineGap
             paragraphStyle.paragraphSpacing = style.paragraphGap
@@ -462,12 +620,12 @@ struct ReadAlongText: UIViewRepresentable {
             storage.beginEditing()
             if let old = highlighted, NSMaxRange(old) <= length {
                 storage.removeAttribute(.backgroundColor, range: old)
-                storage.addAttribute(.foregroundColor, value: style.theme.text, range: old)
+                storage.addAttribute(.foregroundColor, value: style.pageText, range: old)
             }
             highlighted = nil
             if let range, NSMaxRange(range) <= length {
-                storage.addAttributes([.backgroundColor: style.theme.highlight,
-                                       .foregroundColor: style.theme.highlightText], range: range)
+                storage.addAttributes([.backgroundColor: style.pageHighlight,
+                                       .foregroundColor: style.pageHighlightText], range: range)
                 highlighted = range
             }
             storage.endEditing()
@@ -617,7 +775,8 @@ struct AppearanceSettings: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 12) {
                 ForEach(ReadingTheme.allCases) { theme in
                     let locked = !theme.isFree && !model.isSupporter
-                    ThemeSwatch(theme: theme, isSelected: model.effectiveTheme == theme, isLocked: locked) {
+                    ThemeSwatch(theme: theme, speaker: model.effectiveSpeakerColor,
+                                isSelected: model.effectiveTheme == theme, isLocked: locked) {
                         if locked { model.supporterHost = supporterHost } else { model.theme = theme }
                     }
                 }
@@ -628,7 +787,7 @@ struct AppearanceSettings: View {
         } footer: {
             Text(model.isSupporter
                  ? model.effectiveTheme.help
-                 : "\(model.effectiveTheme.help). Standard and Soft are free; the other themes are for Supporters.")
+                 : "\(model.effectiveTheme.help). Match, Standard and Soft are free; the other themes are for Supporters.")
         }
 
         Section("Text") {
@@ -655,18 +814,25 @@ struct AppearanceSettings: View {
 
 private struct ThemeSwatch: View {
     let theme: ReadingTheme
+    let speaker: SpeakerColor
     let isSelected: Bool
     let isLocked: Bool
     let select: () -> Void
+
+    /// The page as it would look (Match uses the speaker color).
+    private var page: ReadingStyle {
+        ReadingStyle(theme: theme, font: .system, bold: false, size: 22, lineSpacing: .normal,
+                     letterSpacing: .normal, speaker: speaker)
+    }
 
     var body: some View {
         Button(action: select) {
             VStack(spacing: 4) {
                 Text("Aa")
                     .font(.system(size: 22, weight: .medium))
-                    .foregroundStyle(Color(uiColor: theme.text))
+                    .foregroundStyle(Color(uiColor: page.pageText))
                     .frame(maxWidth: .infinity, minHeight: 50)
-                    .background(Color(uiColor: theme.background), in: RoundedRectangle(cornerRadius: 8))
+                    .background(Color(uiColor: page.pageBackground), in: RoundedRectangle(cornerRadius: 8))
                     .overlay(
                         RoundedRectangle(cornerRadius: 8)
                             .strokeBorder(isSelected ? Color.accentColor : Color.secondary.opacity(0.3),
@@ -676,7 +842,7 @@ private struct ThemeSwatch: View {
                         if isLocked {
                             Image(systemName: "lock.fill")
                                 .font(.caption2)
-                                .foregroundStyle(Color(uiColor: theme.text))
+                                .foregroundStyle(Color(uiColor: page.pageText))
                                 .padding(5)
                         }
                     }
