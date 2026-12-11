@@ -29,6 +29,20 @@ struct SettingsView: View {
         )
     }
 
+    #if DEBUG
+    /// The Testing switch: saves the same setting as the -Debug.forceSupporter
+    /// launch argument, then rechecks so the app unlocks or locks at once.
+    private var testSupporter: Binding<Bool> {
+        Binding(
+            get: { UserDefaults.standard.bool(forKey: "Debug.forceSupporter") },
+            set: { on in
+                UserDefaults.standard.set(on, forKey: "Debug.forceSupporter")
+                Task { await store.refreshEntitlements() }
+            }
+        )
+    }
+    #endif
+
     var body: some View {
         NavigationStack {
             Form {
@@ -163,6 +177,20 @@ struct SettingsView: View {
                     Text("Just Tell Me \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")")
                         .settingsNote()
                 }
+
+                #if DEBUG
+                // Development builds only (run from Xcode): use the app as a Supporter
+                // without buying. Not in App Store or TestFlight builds, so there's
+                // nothing to switch back before submitting.
+                Section {
+                    Toggle("Act as Supporter", isOn: testSupporter)
+                } header: {
+                    SettingsHeading("Testing")
+                } footer: {
+                    Text("Only in builds run from Xcode. App Store builds never have this switch. The Claude buttons still need a real Supporter purchase, which is free with a Sandbox account.")
+                        .settingsNote()
+                }
+                #endif
                 }
                 .listRowBackground(Tape.paper)
             }
