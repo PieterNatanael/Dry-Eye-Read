@@ -171,6 +171,16 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Button("Play the welcome again") {
+                        model.playWelcome()
+                        dismiss()
+                    }
+                } footer: {
+                    Text("Hear how Just Tell Me works. It replaces the text you have now.")
+                        .settingsNote()
+                }
+
+                Section {
                     Link("Terms of Use", destination: SupporterLinks.terms)
                     Link("Privacy Policy", destination: SupporterLinks.privacy)
                 } footer: {

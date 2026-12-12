@@ -254,7 +254,23 @@ final class ReaderModel: ObservableObject {
 
     init() {
         // The file only exists when the last text was too long for settings.
-        text = (try? String(contentsOf: Self.textFile, encoding: .utf8)) ?? defaults.string(forKey: "text") ?? ""
+        var savedText = (try? String(contentsOf: Self.textFile, encoding: .utf8)) ?? defaults.string(forKey: "text") ?? ""
+        var firstTab = defaults.string(forKey: "tab").flatMap(Tab.init)
+        // The very first launch with nothing saved: the welcome is ready to play,
+        // on Listen, where each word lights up as it's read. Only once: text
+        // someone already has is never replaced, and clearing it stays cleared.
+        if !defaults.bool(forKey: "welcomeShown") {
+            defaults.set(true, forKey: "welcomeShown")
+            if savedText.isEmpty {
+                savedText = Self.welcomeText
+                defaults.set(savedText, forKey: "text")
+                if firstTab == nil {
+                    firstTab = .listen
+                    defaults.set(Tab.listen.rawValue, forKey: "tab")
+                }
+            }
+        }
+        text = savedText
         fontSize = Self.clamped(defaults.object(forKey: "fontSize") as? Double, to: Self.fontSizeRange, default: 24)
         // Match when no page was chosen: with Black or White it looks just like
         // Standard, and a color chosen later tints the page (as on the Mac).
@@ -272,7 +288,7 @@ final class ReaderModel: ObservableObject {
         bigLight = defaults.bool(forKey: "bigLight")
         autoTidy = defaults.bool(forKey: "autoTidy")
         loopEnabled = defaults.bool(forKey: "loopEnabled")
-        tab = defaults.string(forKey: "tab").flatMap(Tab.init) ?? .speaker
+        tab = firstTab ?? .speaker
         isSupporter = SupporterStore.shared.isSupporter
         var savedSpeed = Self.clamped(defaults.object(forKey: "speed") as? Double, to: Self.speedRange, default: 1.0)
         if !defaults.bool(forKey: "speedIsMeasured") {
@@ -462,6 +478,36 @@ final class ReaderModel: ObservableObject {
         speech.stop()
         closeAnswer()
         text = ""
+    }
+
+    // MARK: Welcome
+
+    /// Read to new people on their first Play: why the app is made this way and
+    /// how to use it. Written to be heard, with the app speaking as "I".
+    static let welcomeText = """
+    Welcome to Just Tell Me.
+
+    See it. Hear it. Say it. Learn it. Remember it!
+
+    We believe you learn better when you use more than one sense. So while I read to you, your ears can listen, your eyes can follow each word as it lights up in Listen, and you can read along out loud.
+
+    Here's how it works. Copy any text: a web page, an email, your notes or a book. Come back and press Paste, and I'll read it to you right away. Press Play to hear it again.
+
+    Too long, or too hard? Press 1 for a summary, 2 to explain it simply, or 3 to help you learn it, and I'll read you the answer. The 1, 2 and 3 buttons are for Supporters.
+
+    On Speaker, turn the Speed knob to read faster or slower, and the Volume knob to make me louder. In Read, make the text bigger and change the spacing and the page until it feels just right.
+
+    That's it. Now copy something you'd like to learn, press Paste, and let me just tell you.
+    """
+
+    /// Settings › Play the welcome again: puts the welcome back in place of the
+    /// text and reads it on Listen.
+    func playWelcome() {
+        speech.stop()
+        closeAnswer()
+        text = Self.welcomeText
+        tab = .listen
+        read(from: 0)
     }
 
     /// The Copy button above an answer.
