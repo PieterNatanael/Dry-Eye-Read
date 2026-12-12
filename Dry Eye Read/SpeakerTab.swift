@@ -8,7 +8,8 @@
 //  display above the keys, as on the Mac, says what's happening and names a
 //  key as you press it. Under the keys, the switch to the other tabs, then
 //  the name. On iPad the text sits
-//  next to it.
+//  next to it. On an open iPhone Duo the radio and the text each take one
+//  half, split at the fold.
 //
 
 import SwiftUI
@@ -23,6 +24,8 @@ struct SpeakerTab: View {
     /// The key or knob the display names for a moment, after it's pressed or turned.
     @State private var named: Named?
     @State private var clearNamed: Task<Void, Never>?
+    /// True on a foldable iPhone (iPhone Duo), where the inner screen folds down the middle.
+    @State private var hasHinge = false
 
     enum Named: Equatable {
         case play, pause, stop, loop, back, ai(AIPreset), volume, speed
@@ -35,8 +38,14 @@ struct SpeakerTab: View {
     var body: some View {
         let style = model.style
         GeometryReader { geometry in
+            // Radio and text side by side need room both ways: a big iPhone on
+            // its side (Plus, Pro Max) is wide but too short for the radio.
+            let roomy = sizeClass == .regular && verticalSizeClass != .compact
+                && geometry.size.width > 700
             Group {
-                if sizeClass == .regular && geometry.size.width > 700 {
+                if roomy && hasHinge && geometry.size.width > geometry.size.height {
+                    foldSplit(style, geometry: geometry)
+                } else if roomy {
                     HStack(spacing: 24) {
                         radio(style, width: min(geometry.size.width * 0.42, 440))
                         textPanel(style)
@@ -63,12 +72,33 @@ struct SpeakerTab: View {
                 }
             }
         }
+        .background(HingeReader(hasHinge: $hasHinge))
         .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
         .toolbar(.hidden, for: .tabBar)     // TabSwitch, in the radio, instead
         .onChange(of: speech.spokenRange?.location) { lastWord = .now }
         .environment(\.keyPressReport) { keyPressed($0) }
         .onChange(of: model.volume) { name(.volume, for: 1.5) }
         .onChange(of: model.speed) { name(.speed, for: 1.5) }
+    }
+
+    /// iPhone Duo open: the radio on the left half, the text on the right half,
+    /// so nothing sits across the fold down the middle of the screen. The fold is
+    /// the middle of the whole screen, so the safe areas (the status bar's strip
+    /// at one side) are added back before halving.
+    private func foldSplit(_ style: ReadingStyle, geometry: GeometryProxy) -> some View {
+        let insets = geometry.safeAreaInsets
+        let fold = (insets.leading + geometry.size.width + insets.trailing) / 2 - insets.leading
+        let margin: CGFloat = 24
+        return HStack(spacing: 0) {
+            radio(style, width: min(fold - margin * 2, 440))
+                .padding(.horizontal, margin)
+                .frame(width: fold)
+            textPanel(style)
+                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .padding(.horizontal, margin)
+                .frame(width: geometry.size.width - fold)
+        }
+        .padding(.vertical, margin)
     }
 
     // MARK: The radio
@@ -406,4 +436,25 @@ struct PasteKey: View {
         .frame(maxWidth: .infinity, minHeight: 50, maxHeight: 50)
         .accessibilityElement(children: .contain)
     }
+}
+
+/// Says whether the screen has a hinge (iPhone Duo), using UIKit's hinge
+/// interaction from iOS 27.1. On every other device, and before 27.1, it stays false.
+private struct HingeReader: UIViewRepresentable {
+    @Binding var hasHinge: Bool
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        if #available(iOS 27.1, *) {
+            let binding = $hasHinge
+            view.addInteraction(UIHingeInteraction { _, update in
+                let present = update.hinge != nil
+                if binding.wrappedValue != present { binding.wrappedValue = present }
+            })
+        }
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {}
 }
